@@ -2,6 +2,34 @@
 
 DSH Better Chat 的版本变更记录。每个版本都对应一个 GitHub Release，安装包、校验和与验证记录见链接。
 
+## v1.2.0 — 2026-12-13
+
+[GitHub Release](https://github.com/SamuelChung2010/dsh-better-chat/releases/tag/v1.2.0)
+
+适配 DSH 0.3.0-rc.1，并加入朗读、文档预览增强、会话面板与官方语音输入支持。
+
+### 新增
+
+- **朗读回复**：每个已完成的回答下方新增「朗读」按钮，调用 DeepSeek 云端语音合成并直接播放；按字符计费，单条最多 6000 字符，可随时停止。
+- **文档预览**：Documents 预览改为连续页堆叠，按滚动位置分批加载页面，支持 50–300% 适应宽度缩放、翻页与键盘导航；新增「在 DSH 预览中打开」，把文件交给官方预览（桌面端启用 Office 预览 bundle 时使用原生渲染）。
+- **会话面板**：在 Agent 模式打开文档会话时，会话面板显示该会话的 Chat 文档任务状态、生成文件与等待审批标记。
+- **官方语音输入**：未配置 API Key 且当前 DSH 启用了官方语音输入（实验性 bundle）时，录音交给 `ctx.speechToText` 识别，账号登录用户也能使用语音。
+
+### 适配 DSH 0.3.0
+
+- Documents 预设改挂 `@deepseek-ai/dsh-tool-document`（`dsh-tool-office` 已在 DSH 0.2.3-alpha.2 改名）。
+- 进度与时间线识别 `document_render` / `document_convert` / `document_recalculate`。
+- 预设补挂 `@deepseek-ai/dsh-working-directory-context`，模型请求恢复 `Current working directory` 行。
+- 模型与文件请求优先通过 `ctx.deepseekAuth` 授权，凭据按部署绑定；旧版 DSH 仍走原有的本地解析顺序。
+- `engines.dsh` 提升为 `>=0.3.0-rc.1`，README 与兼容性徽章同步更新。
+
+### 升级说明
+
+- 需要 DeepSeek Harness `0.3.0-rc.1` 或更高。
+- 从 1.1.0 升级：安装 `@samuelchung2010/dsh-better-chat@1.2.0`，重载插件并刷新页面；旧的 `@samuelchung2010/dshift` 请先移除。
+- 数据目录 `$DSH_HOME/deepseek-chat/`、聊天历史、长期记忆、知识库与模型偏好格式不变，无需迁移。
+- 桌面端原生 Office 预览需要额外在 Plugins 中启用官方的 Office preview 实验性 bundle；未启用时使用官方 PDF/表格预览。
+
 ## v1.1.0 — 2026-12-13
 
 [GitHub Release](https://github.com/SamuelChung2010/dsh-better-chat/releases/tag/v1.1.0)

@@ -10,6 +10,8 @@
 
 DSH Better Chat 为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）加入原生 **DeepSeek Chat 模式**，与 Agent 模式并列。你可以导入 DeepSeek 聊天记录、跨平台迁移长期记忆，并把讨论直接交给 Agent 执行。从 v0.4.0 起，Chat 还支持 **语音输入**；v1.0.0 增加 **本地只读知识库**，这是 DSH Better Chat 的首个正式版；v1.2.0 起适配 DSH 0.3.0，并为每个回答加入 **朗读**。
 
+> **v1.2.0 — DSH 0.3.0 与朗读**：适配 DSH 0.3.0-rc.1（Documents 预设改用 `dsh-tool-document`），每个回答可朗读，文档预览支持连续翻页、缩放与官方预览入口。
+
 > **v1.1.0 — 更名**：DSHift 更名为 **DSH Better Chat**，npm 包名同步改为 `@samuelchung2010/dsh-better-chat`；数据目录与已有聊天、记忆、知识库数据保持不变。
 
 > **v1.0.0 — 本地知识库**：添加一个或多个本机文件夹，Chat 会在提问时自动检索课件与资料，按需读取片段并标注来源；原始文件始终只读。

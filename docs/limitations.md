@@ -1,6 +1,6 @@
 # 已知限制
 
-DSH Better Chat 已发布 v1.1.0 正式版。本文列出兼容性、功能边界、性能测试范围和数据限制；安装与使用见 [README](../README.md) 和 [用户指南](user-guide.md)。
+DSH Better Chat 已发布 v1.2.0 正式版。本文列出兼容性、功能边界、性能测试范围和数据限制；安装与使用见 [README](../README.md) 和 [用户指南](user-guide.md)。
 
 ## 兼容性与平台
 
@@ -90,3 +90,9 @@ DSH Better Chat 已发布 v1.1.0 正式版。本文列出兼容性、功能边�
 - [性能报告](perf/long-chat-performance.md)
 - [更新日志](../CHANGELOG.md)
 - [返回 README](../README.md)
+
+## v1.2.0 新增能力说明
+
+- 朗读会把回答正文发送给 DeepSeek 语音合成接口，按字符计费；单次最多朗读 6000 个字符，超出的部分会提示只读了一部分。
+- 文档预览是位图渲染，不支持文字选择或复制；官方预览入口会离开 Chat，桌面端原生 Office 渲染需要启用官方实验性 bundle。
+- 会话面板中的文档任务只在 Agent 模式打开对应文档会话时可见；状态在任务开始与结束时写入，Host 异常退出时可能停留在「运行中」。

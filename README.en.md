@@ -10,6 +10,8 @@
 
 DSH Better Chat adds a native **DeepSeek Chat mode** alongside Agent mode in [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). Import DeepSeek chat history, bring long-term memory over from other platforms, and hand conversations off to Agent as tasks. Since v0.4.0, Chat also supports **voice input**; v1.0.0 adds **local read-only knowledge bases** and marks the first stable release; v1.2.0 targets DSH 0.3.0 and adds **read aloud** for every reply.
 
+> **v1.2.0 — DSH 0.3.0 and read aloud**: targets DSH 0.3.0-rc.1 (the Documents preset now mounts `dsh-tool-document`), every reply can be read aloud, and the document preview gains continuous pages, zoom, and an official-preview handoff.
+
 > **v1.1.0 — Renamed**: DSHift is now **DSH Better Chat**. The npm package is `@samuelchung2010/dsh-better-chat`; data directories and existing chats, memories, and knowledge bases are unchanged.
 
 > **v1.0.0 — Knowledge Base**: add one or more local folders and Chat will find relevant courseware and notes for your question, read only the needed excerpts, and cite the source. The original files stay read-only.
