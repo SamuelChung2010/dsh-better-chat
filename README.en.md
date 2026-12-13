@@ -2,7 +2,7 @@
 
 [![Release](https://img.shields.io/github/v/release/SamuelChung2010/dsh-better-chat?include_prereleases&label=release)](https://github.com/SamuelChung2010/dsh-better-chat/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.5-5b6ee1)
+![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.3.0--rc.1-5b6ee1)
 
 [简体中文](README.md) | **English**
 
@@ -26,7 +26,7 @@ dsh plugin add github:SamuelChung2010/dsh-better-chat
 
 **Requirements**
 
-- DeepSeek Harness `>=0.2.2-rc.5`
+- DeepSeek Harness `>=0.3.0-rc.1`
 - A signed-in DeepSeek account or a DeepSeek API key
 - Windows or macOS desktop
 
@@ -116,7 +116,7 @@ See the [user guide](docs/user-guide.md) for everyday workflows and [configurati
 - Chat history, long-term memory, import staging, and imported images stay under `$DSH_HOME/deepseek-chat/`. Knowledge base configuration lives in `knowledge.json` in the same directory; the folders themselves stay where they are. Import ZIPs are never uploaded. Chat, web search, file parsing, and memory extraction call the DeepSeek API on demand and may incur usage costs.
 - Knowledge base search and text extraction run locally. Only the matching excerpts are added to the current request as context, and each answer lists the files that were actually used.
 - Voice input sends the current recording to the DeepSeek ASR endpoint. Audio is processed in browser memory only; it is not written to disk or saved in chat history.
-- DSH Better Chat is an independent plugin verified on DSH `0.2.2-rc.5`. The Windows and macOS desktop interfaces were checked on real devices. The Web UI has undergone limited performance testing. Full Web compatibility still needs verification.
+- DSH Better Chat is an independent plugin verified on DSH `0.3.0-rc.1`. The Windows and macOS desktop interfaces were checked on real devices. The Web UI has undergone limited performance testing. Full Web compatibility still needs verification.
 - Math support is a chat-focused LaTeX subset. Mermaid covers flowcharts, sequence diagrams, pie charts, and basic class diagrams; unsupported syntax falls back to source instead of failing.
 - Stop a running answer before switching conversations or editing messages. `deepseek-v4-pro` does not support image understanding.
 - Voice input is non-streaming, up to 120 seconds / 8 MiB. It requires an API key, and the available microphones depend on which input devices the operating system exposes.

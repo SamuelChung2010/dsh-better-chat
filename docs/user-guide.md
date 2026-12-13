@@ -4,7 +4,7 @@
 
 ## 安装与首次启动
 
-前置条件：DeepSeek Harness `>=0.2.2-rc.5`，以及已登录的 DeepSeek 账号或 API Key。
+前置条件：DeepSeek Harness `>=0.3.0-rc.1`，以及已登录的 DeepSeek 账号或 API Key。
 
 ```sh
 dsh plugin add github:SamuelChung2010/dsh-better-chat

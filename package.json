@@ -13,7 +13,7 @@
     "url": "https://github.com/SamuelChung2010/dsh-better-chat.git"
   },
   "engines": {
-    "dsh": ">=0.2.2-rc.5"
+    "dsh": ">=0.3.0-rc.1"
   },
   "exports": {
     ".": "./index.js",

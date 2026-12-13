@@ -2,7 +2,7 @@
 
 [![Release](https://img.shields.io/github/v/release/SamuelChung2010/dsh-better-chat?include_prereleases&label=release)](https://github.com/SamuelChung2010/dsh-better-chat/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.5-5b6ee1)
+![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.3.0--rc.1-5b6ee1)
 
 **简体中文** | [English](README.en.md)
 
@@ -26,7 +26,7 @@ dsh plugin add github:SamuelChung2010/dsh-better-chat
 
 **前置条件**
 
-- DeepSeek Harness `>=0.2.2-rc.5`(0.3.0-rc.1已验证可用)
+- DeepSeek Harness `>=0.3.0-rc.1`
 - 已登录的 DeepSeek 账号，或可用的 DeepSeek API Key
 - Windows 或 macOS 桌面端
 
@@ -116,7 +116,7 @@ API Key 只在 DSH Host 进程中使用，不会发送到浏览器。输入框�
 - 聊天历史、长期记忆、导入暂存与图片都保存在本机 `$DSH_HOME/deepseek-chat/`；知识库配置保存在同目录的 `knowledge.json`，知识库原始文件保持原位。导入 ZIP 不上传。聊天、联网搜索、文件解析和记忆提取会按需调用 DeepSeek API，可能产生用量费用。
 - 知识库检索与文本提取在本机完成；只有命中的必要片段会作为当前提问的上下文发送给当前模型，界面会在回答下方列出实际使用的文件。
 - 语音输入会把当次录音发送给 DeepSeek ASR 接口；录音只在浏览器内存中处理，不写入磁盘，也不会保存到聊天历史。
-- DSH Better Chat 不是 DeepSeek 官方产品。当前在 DSH `0.2.2-rc.5` 上验证，Windows 与 macOS 桌面界面已实机核对。Web 端已完成部分性能测试，完整兼容性仍待验证。
+- DSH Better Chat 不是 DeepSeek 官方产品。当前在 DSH `0.3.0-rc.1` 上验证，Windows 与 macOS 桌面界面已实机核对。Web 端已完成部分性能测试，完整兼容性仍待验证。
 - 数学公式是面向聊天的 LaTeX 子集；Mermaid 支持流程图、时序图、饼图和基础类图；更复杂的语法会回退为源码而不是报错。
 - 生成过程中需要先停止回答，才能切换会话或编辑消息；`deepseek-v4-pro` 不支持图片理解。
 - 语音输入为单次非流式识别，最长 120 秒 / 8 MiB；需要 API Key，且可用麦克风取决于操作系统是否枚举该设备。

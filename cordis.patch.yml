@@ -25,6 +25,10 @@
                 read-only, and deliver finished files with the present tool.
           - id: time-context
             name: '@deepseek-ai/dsh-time-context'
+          # Adds the required `Current working directory: "<path>"` line to the
+          # model request; since DSH 0.2.3-alpha.4 it lives in its own plugin.
+          - id: working-directory-context
+            name: '@deepseek-ai/dsh-working-directory-context'
           - id: tool-bash
             name: '@deepseek-ai/dsh-tool-bash'
             disabled: !!js process.platform === 'win32'
@@ -39,8 +43,8 @@
             name: '@deepseek-ai/dsh-tool-skill'
           - id: present
             name: '@deepseek-ai/dsh-tool-present'
-          - id: tool-office
-            name: '@deepseek-ai/dsh-tool-office'
+          - id: tool-document
+            name: '@deepseek-ai/dsh-tool-document'
           - id: compaction
             name: cordis:group
             group: true
