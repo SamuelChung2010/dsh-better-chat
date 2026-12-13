@@ -67,7 +67,7 @@ dsh plugin add github:SamuelChung2010/dsh-better-chat
 - 可在 **设置 → 语音输入** 中检测并选择麦克风；首次检测会请求麦克风权限。如果耳机麦克风没有出现在列表里，说明 Windows 没有把它识别为输入设备，需要先在系统声音设置中启用。
 - 识别结果插入当前草稿的光标处，不覆盖已有文字，也不会自动发送；取消录音、切换会话或切换模式会释放麦克风并丢弃尚未插入的结果。
 - 音频在浏览器内转为 16 kHz 单声道 PCM16 WAV，最长 120 秒、最大 8 MiB；只发送给 Host 代理转写，不写入磁盘。录音结束后会在本地先检测静音，几乎没有信号时直接提示，不再上传空录音。
-- 语音识别固定使用 DeepSeek API Key（`DEEPSEEK_CHAT_API_KEY` 或 `DEEPSEEK_API_KEY`），不使用 DSH 账号登录令牌。未配置 Key、麦克风权限被拒绝、余额不足或识别失败时，输入框上方会给出对应提示。
+- 识别优先使用 DeepSeek API Key（`DEEPSEEK_CHAT_API_KEY` 或 `DEEPSEEK_API_KEY`）。没有 Key 时，如果已启用 DSH 官方语音输入（实验性 voice-input bundle），会改用该服务识别（DSH 账号登录或本地模型）；两者都不可用时提示需要 API Key。麦克风权限被拒绝、余额不足或识别失败时，输入框上方会给出对应提示。
 
 ## 工具菜单与能力
 
