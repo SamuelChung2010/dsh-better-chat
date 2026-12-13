@@ -16,6 +16,7 @@ const parts = [
   '47-model.js',
   '48-tools.js',
   '49-voice.js',
+  '49-tts.js',
   '50-components.js',
   '55-dialogs.js',
   '58-memory.js',

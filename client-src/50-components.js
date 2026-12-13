@@ -922,6 +922,9 @@ function AssistantMessage({ message, streaming, isLast, canRegenerate, highlight
                   },
                 }, h(Icon, { name: copied ? 'check' : 'copy', size: 14 }), h('span', null, copied ? t('copied') : t('copy')))
               : null,
+            text !== ''
+              ? h(ReadAloudButton, { text })
+              : null,
             canRegenerate
               ? h('button', {
                   type: 'button', className: 'dsc-msg-action', title: t('regenerate'), 'aria-label': t('regenerate'),
