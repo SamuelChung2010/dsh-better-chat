@@ -1,6 +1,6 @@
 # DSHift
 
-[![Release](https://img.shields.io/github/v/release/SamuelChung2010/DSHift?include_prereleases&label=release)](https://github.com/SamuelChung2010/DSHift/releases)
+[![Release](https://img.shields.io/github/v/release/SamuelChung2010/dsh-better-chat?include_prereleases&label=release)](https://github.com/SamuelChung2010/dsh-better-chat/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.5-5b6ee1)
 
@@ -19,7 +19,7 @@ DSHift adds a native **DeepSeek Chat mode** alongside Agent mode in [DeepSeek Ha
 dsh plugin add @samuelchung2010/dshift
 
 # Or install the latest main branch from GitHub
-dsh plugin add github:SamuelChung2010/DSHift
+dsh plugin add github:SamuelChung2010/dsh-better-chat
 ```
 
 **Requirements**
@@ -28,11 +28,11 @@ dsh plugin add github:SamuelChung2010/DSHift
 - A signed-in DeepSeek account or a DeepSeek API key
 - Windows or macOS desktop
 
-You can also pick this repository directory from DSH **Plugins**, or install the `.tgz` from [Releases](https://github.com/SamuelChung2010/DSHift/releases). A `.zip` must be extracted and installed from the resulting directory.
+You can also pick this repository directory from DSH **Plugins**, or install the `.tgz` from [Releases](https://github.com/SamuelChung2010/dsh-better-chat/releases). A `.zip` must be extracted and installed from the resulting directory.
 
 Restart DSH or reload the plugin after installing the Host half; the browser side may ask for a refresh the first time.
 
-![DSHift interface demo](https://raw.githubusercontent.com/SamuelChung2010/DSHift/main/assets/dshift-readme.gif)
+![DSHift interface demo](https://raw.githubusercontent.com/SamuelChung2010/dsh-better-chat/main/assets/dshift-readme.gif)
 
 ## Core features
 
@@ -138,8 +138,8 @@ See [limitations](docs/limitations.md) for the full list and platform/test bound
 
 ## Feedback, contributing, and license
 
-- Questions and bugs: [GitHub Issues](https://github.com/SamuelChung2010/DSHift/issues)
+- Questions and bugs: [GitHub Issues](https://github.com/SamuelChung2010/dsh-better-chat/issues)
 - Contributing: see the [development guide](docs/development.md). Run the tests and checks before submitting, and never include real chat logs or secrets.
-- Packages and checksums: [GitHub Releases](https://github.com/SamuelChung2010/DSHift/releases)
+- Packages and checksums: [GitHub Releases](https://github.com/SamuelChung2010/dsh-better-chat/releases)
 
 DSHift is released under the **MIT** license. See [LICENSE](LICENSE).

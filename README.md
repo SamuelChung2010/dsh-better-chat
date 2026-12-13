@@ -1,6 +1,6 @@
 # DSHift
 
-[![Release](https://img.shields.io/github/v/release/SamuelChung2010/DSHift?include_prereleases&label=release)](https://github.com/SamuelChung2010/DSHift/releases)
+[![Release](https://img.shields.io/github/v/release/SamuelChung2010/dsh-better-chat?include_prereleases&label=release)](https://github.com/SamuelChung2010/dsh-better-chat/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.2--rc.5-5b6ee1)
 
@@ -19,7 +19,7 @@ DSHift 为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)�
 dsh plugin add @samuelchung2010/dshift
 
 # 或从 GitHub 安装 main 分支最新代码
-dsh plugin add github:SamuelChung2010/DSHift
+dsh plugin add github:SamuelChung2010/dsh-better-chat
 ```
 
 **前置条件**
@@ -28,11 +28,11 @@ dsh plugin add github:SamuelChung2010/DSHift
 - 已登录的 DeepSeek 账号，或可用的 DeepSeek API Key
 - Windows 或 macOS 桌面端
 
-也可以在 DSH 的 **Plugins** 页面选择本仓库目录，或安装 [Releases](https://github.com/SamuelChung2010/DSHift/releases) 中的 `.tgz`。`.zip` 需要先解压再从目录安装。
+也可以在 DSH 的 **Plugins** 页面选择本仓库目录，或安装 [Releases](https://github.com/SamuelChung2010/dsh-better-chat/releases) 中的 `.tgz`。`.zip` 需要先解压再从目录安装。
 
 安装 Host 端后重启 DSH 或重载插件；浏览器端首次可能提示刷新。
 
-![DSHift 界面演示](https://raw.githubusercontent.com/SamuelChung2010/DSHift/main/assets/dshift-readme.gif)
+![DSHift 界面演示](https://raw.githubusercontent.com/SamuelChung2010/dsh-better-chat/main/assets/dshift-readme.gif)
 
 ## 核心特色
 
@@ -138,8 +138,8 @@ API Key 只在 DSH Host 进程中使用，不会发送到浏览器。输入框�
 
 ## 反馈、贡献与许可证
 
-- 问题与建议：[GitHub Issues](https://github.com/SamuelChung2010/DSHift/issues)
+- 问题与建议：[GitHub Issues](https://github.com/SamuelChung2010/dsh-better-chat/issues)
 - 参与开发：[开发指南](docs/development.md)；提交前请运行测试与检查，不要提交真实聊天记录或敏感数据。
-- 发布包与校验信息：[GitHub Releases](https://github.com/SamuelChung2010/DSHift/releases)
+- 发布包与校验信息：[GitHub Releases](https://github.com/SamuelChung2010/dsh-better-chat/releases)
 
 DSHift 采用 **MIT** 许可证，详见 [LICENSE](LICENSE)。

@@ -294,7 +294,7 @@
 - 性能修复：`9334a63 fix(chat): keep long histories out of the input render path`（`fix/long-chat-performance`）。
 - 集成：`ca80c2b merge: integrate math rendering work into long-chat performance branch`。
 - 发布提交：`e8d39de chore(release): prepare dsh-chat v0.2.0 Beta 4`（`main`），tag `v0.2.0-beta.4`。
-- GitHub Release：<https://github.com/SamuelChung2010/DSHift/releases/tag/v0.2.0-beta.4>（2026-11-27）。
+- GitHub Release：<https://github.com/SamuelChung2010/dsh-better-chat/releases/tag/v0.2.0-beta.4>（2026-11-27）。
 - Worktree：`C:\Users\Zhong\Documents\dsh-chat-perf` 与 `C:\Users\Zhong\Documents\dsh-chat-main`；`develop` 工作区只留下与本发布无关的 `promo/` 宣传素材，未提交。
 - 发布包、校验和与验证记录位于 `.release/v0.2.0-beta.4/`，GitHub Release 使用同一版本。
 

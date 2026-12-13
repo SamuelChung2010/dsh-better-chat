@@ -4,7 +4,7 @@ DSHift 的版本变更记录。每个版本都对应一个 GitHub Release，安�
 
 ## v1.0.0 — 2026-12-12
 
-[GitHub Release](https://github.com/SamuelChung2010/DSHift/releases/tag/v1.0.0)
+[GitHub Release](https://github.com/SamuelChung2010/dsh-better-chat/releases/tag/v1.0.0)
 
 首个正式版：在语音输入、文档编辑与聊天导入的基础上，加入本地只读知识库。聊天历史、长期记忆、导入记录与模型偏好格式与 v0.4.0 保持一致，无需迁移。
 
@@ -38,7 +38,7 @@ DSHift 的版本变更记录。每个版本都对应一个 GitHub Release，安�
 
 ## v0.4.0 Beta — 2026-12-10
 
-[GitHub Release](https://github.com/SamuelChung2010/DSHift/releases/tag/v0.4.0)
+[GitHub Release](https://github.com/SamuelChung2010/dsh-better-chat/releases/tag/v0.4.0)
 
 ### 新增
 
@@ -65,7 +65,7 @@ DSHift 的版本变更记录。每个版本都对应一个 GitHub Release，安�
 
 ## v0.3.0 — 2026-12-03
 
-[GitHub Release](https://github.com/SamuelChung2010/DSHift/releases/tag/v0.3.0)
+[GitHub Release](https://github.com/SamuelChung2010/dsh-better-chat/releases/tag/v0.3.0)
 
 ### 新增
 
@@ -90,7 +90,7 @@ DSHift 的版本变更记录。每个版本都对应一个 GitHub Release，安�
 
 ## v0.2.0-beta.4 — 2026-11-27
 
-[GitHub Release](https://github.com/SamuelChung2010/DSHift/releases/tag/v0.2.0-beta.4)
+[GitHub Release](https://github.com/SamuelChung2010/dsh-better-chat/releases/tag/v0.2.0-beta.4)
 
 ### 修复与优化
 
@@ -104,7 +104,7 @@ DSHift 的版本变更记录。每个版本都对应一个 GitHub Release，安�
 
 ## v0.2.0-beta.3 — 2026-11-23
 
-[GitHub Release](https://github.com/SamuelChung2010/DSHift/releases/tag/v0.2.0-beta.3)
+[GitHub Release](https://github.com/SamuelChung2010/dsh-better-chat/releases/tag/v0.2.0-beta.3)
 
 ### 修复
 
@@ -119,7 +119,7 @@ DSHift 的版本变更记录。每个版本都对应一个 GitHub Release，安�
 
 ## v0.2.0-beta.2 — 2026-11-21
 
-[GitHub Release](https://github.com/SamuelChung2010/DSHift/releases/tag/v0.2.0-beta.2)
+[GitHub Release](https://github.com/SamuelChung2010/dsh-better-chat/releases/tag/v0.2.0-beta.2)
 
 ### 修复
 
@@ -133,7 +133,7 @@ DSHift 的版本变更记录。每个版本都对应一个 GitHub Release，安�
 
 ## v0.2.0-beta.1 — 2026-11-20
 
-[GitHub Release](https://github.com/SamuelChung2010/DSHift/releases/tag/v0.2.0-beta.1)
+[GitHub Release](https://github.com/SamuelChung2010/dsh-better-chat/releases/tag/v0.2.0-beta.1)
 
 ### 新增
 
@@ -149,10 +149,10 @@ DSHift 的版本变更记录。每个版本都对应一个 GitHub Release，安�
 
 ## v0.1.0-beta.1 — 2026-11-19
 
-[GitHub Release](https://github.com/SamuelChung2010/DSHift/releases/tag/v0.1.0-beta.1)
+[GitHub Release](https://github.com/SamuelChung2010/dsh-better-chat/releases/tag/v0.1.0-beta.1)
 
 首个公开 beta：DSH 中的原生 Chat 模式、独立历史与输入框、流式回答与停止、多轮上下文、模型选择、文件上传、Chat → Agent 交接，以及 Markdown / LaTeX / Mermaid 渲染。本版本面向早期试用，后续版本增加了导入、长期记忆和渲染/性能改进。
 
 ## 更早版本
 
-所有历史版本、安装包与校验信息见 [GitHub Releases](https://github.com/SamuelChung2010/DSHift/releases)。
+所有历史版本、安装包与校验信息见 [GitHub Releases](https://github.com/SamuelChung2010/dsh-better-chat/releases)。

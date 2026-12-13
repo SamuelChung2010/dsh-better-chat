@@ -7,7 +7,7 @@
 前置条件：DeepSeek Harness `>=0.2.2-rc.5`，以及已登录的 DeepSeek 账号或 API Key。
 
 ```sh
-dsh plugin add github:SamuelChung2010/DSHift
+dsh plugin add github:SamuelChung2010/dsh-better-chat
 ```
 
 也可以在 DSH 的 **Plugins** 页面选择本仓库目录，或安装 GitHub Release 中的 `.tgz`。`.zip` 需要先解压，再选择解压后的目录。安装 Host 端后重启 DSH 或重载插件；浏览器端首次可能提示刷新。

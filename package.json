@@ -10,7 +10,7 @@
   "description": "DSHift: a native DeepSeek Chat mode for DeepSeek Harness, with voice input, chat-export import, long-term memory, deep thinking, web search, file upload, local read-only knowledge bases, and persistent history.",
   "repository": {
     "type": "git",
-    "url": "https://github.com/SamuelChung2010/DSHift.git"
+    "url": "https://github.com/SamuelChung2010/dsh-better-chat.git"
   },
   "engines": {
     "dsh": ">=0.2.2-rc.5"
