@@ -1982,6 +1982,34 @@ if (documentsPreviewDialog.length !== 1) throw new Error('ChatRoot must mount th
 if (collectByClass(React.createElement(captured.ArtifactPreviewDialog), 'dsc-artifact-preview-image').length !== 1) {
   throw new Error('the preview sheet must show the rendered page')
 }
+// The stacked preview and its controls exist once the matching client bundle is
+// built; a source checkout without that build still checks the previous shape.
+if (typeof captured.chatActions.ensureArtifactPreviewPage === 'function') {
+  captured.chatStore.set({
+    preview: {
+      conversationId: 'c1',
+      file: { name: '季度报告.docx', relPath: 'files/季度报告.docx', kind: 'word' },
+      page: 1, pageCount: 2,
+      pages: {
+        1: { url: 'blob:page-1', width: 800, height: 1000 },
+        2: { url: 'blob:page-2', width: 800, height: 1000 },
+      },
+      sizes: { 1: { width: 800, height: 1000 }, 2: { width: 800, height: 1000 } },
+      pageErrors: {}, url: 'blob:page-1', loading: false, error: '', missingFonts: '', zoom: 1.25,
+      sessionId: '', path: '',
+    },
+  })
+  const previewStack = React.createElement(captured.ArtifactPreviewDialog)
+  if (collectByClass(previewStack, 'dsc-artifact-preview-image').length !== 2) {
+    throw new Error('the preview stack must show every rendered page')
+  }
+  if (collectByClass(previewStack, 'dsc-artifact-preview-page').length !== 2) {
+    throw new Error('the preview stack must reserve one slot per page')
+  }
+  if (collectByClass(previewStack, 'dsc-artifact-preview-zoom').length !== 1) {
+    throw new Error('the preview toolbar must carry zoom controls')
+  }
+}
 captured.chatActions.closeArtifactPreview()
 if (captured.chatStore.state.preview !== null) throw new Error('closing the preview must clear it')
 

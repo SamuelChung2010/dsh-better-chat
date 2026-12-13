@@ -1542,22 +1542,157 @@ function ConfirmDialog() {  const t = useT()
 }
 
 /**
- * Read-only document preview. Office Kit renders one page as PNG in the Host, so
- * the dialog only shows an <img>; opening the file in its native application
- * stays available from the footer.
+ * Read-only document preview. Office Kit renders pages as PNG in the Host, so the
+ * dialog stacks every page in one scroll surface: pages arrive in small batches as
+ * the reader scrolls, the zoom control trades detail for overview, and the
+ * official DSH preview stays one action away because this full-frame Chat overlay
+ * cannot host the right Sidebar's document tab.
  */
 function ArtifactPreviewDialog() {
   const t = useT()
   const preview = useChat(state => state.preview)
+  const [currentPage, setCurrentPage] = React.useState(() => Math.max(1, preview?.page ?? 1))
+  const bodyRef = React.useRef(null)
+  const pageRefs = React.useRef(new Map())
+  const scrollFrame = React.useRef(0)
+
+  const pageCount = Math.max(1, preview?.pageCount ?? 1)
+  const zoom = preview?.zoom ?? 1
+  const zoomPercent = Math.round(zoom * 100)
+  const pages = preview?.pages ?? {}
+  const sizes = preview?.sizes ?? {}
+  const pageErrors = preview?.pageErrors ?? {}
+  const fallbackUrl = typeof preview?.url === 'string' ? preview.url : ''
+
+  /** The rendered URL of one page; the first page keeps the pre-batch state's URL. */
+  const urlOfPage = (page) => {
+    const entry = pages[page]
+    if (entry !== undefined && typeof entry.url === 'string') return entry.url
+    return page === 1 ? fallbackUrl : ''
+  }
+
+  /** Scroll the page stack so one page's top sits under the dialog header. */
+  const showPage = React.useCallback((page, smooth) => {
+    const root = bodyRef.current
+    const node = pageRefs.current.get(page)
+    if (root === null || node === undefined || node === null) return
+    const top = node.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - 14
+    if (smooth === true && typeof root.scrollTo === 'function') root.scrollTo({ top, behavior: 'smooth' })
+    else root.scrollTop = Math.max(0, top)
+  }, [])
+
+  const goToPage = (page) => {
+    const target = Math.min(pageCount, Math.max(1, Math.floor(page) || 1))
+    setCurrentPage(target)
+    chatActions.goToArtifactPreviewPage(target)
+    showPage(target, true)
+  }
+
+  // A new file starts at its first page and the top of the scroll surface.
+  React.useEffect(() => {
+    setCurrentPage(Math.max(1, preview?.page ?? 1))
+    const root = bodyRef.current
+    if (root !== null) root.scrollTop = 0
+  }, [preview?.conversationId, preview?.file?.relPath])
+
+  // Make sure the current page is requested when the dialog mounts on a preview
+  // whose pages were dropped. The store deduplicates every page in flight.
+  React.useEffect(() => {
+    if (preview === null) return
+    chatActions.ensureArtifactPreviewPage(preview.page ?? 1)
+  }, [preview?.conversationId, preview?.file?.relPath])
+
+  // Render pages as they approach the scroll viewport. The observer is rebuilt
+  // when the page count becomes known, so late placeholders join it.
+  React.useEffect(() => {
+    if (preview === null) return undefined
+    const root = bodyRef.current
+    if (root === null || typeof IntersectionObserver !== 'function') return undefined
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        const page = Number(entry.target.getAttribute('data-page'))
+        if (!Number.isFinite(page) || page < 1) continue
+        chatActions.ensureArtifactPreviewPage(page)
+      }
+    }, { root, rootMargin: '320px 0px', threshold: 0.01 })
+    for (const node of pageRefs.current.values()) {
+      if (node !== null && node !== undefined) observer.observe(node)
+    }
+    return () => observer.disconnect()
+  }, [preview?.conversationId, preview?.file?.relPath, pageCount])
+
+  // The page whose top edge passed the viewport top is the page the reader is on.
+  const trackPage = () => {
+    const root = bodyRef.current
+    if (root === null) return
+    const rootTop = root.getBoundingClientRect().top
+    let visible = 1
+    for (const [page, node] of pageRefs.current) {
+      if (node === null || node === undefined) continue
+      if (node.getBoundingClientRect().top - rootTop <= 48) visible = Math.max(visible, page)
+    }
+    setCurrentPage(visible)
+    // The store's page is the cache's centre, so scrolling to a page keeps the
+    // render cache around what the reader actually sees.
+    chatActions.setArtifactPreviewPage(visible)
+  }
+  const onScroll = () => {
+    if (scrollFrame.current !== 0) return
+    if (typeof requestAnimationFrame !== 'function') {
+      trackPage()
+      return
+    }
+    scrollFrame.current = requestAnimationFrame(() => {
+      scrollFrame.current = 0
+      trackPage()
+    })
+  }
+  React.useEffect(() => () => {
+    if (scrollFrame.current !== 0 && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(scrollFrame.current)
+    }
+    scrollFrame.current = 0
+  }, [])
+
+  const onKeyDown = (event) => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+      event.preventDefault()
+      goToPage(currentPage - 1)
+    } else if (event.key === 'ArrowRight' || event.key === 'PageDown') {
+      event.preventDefault()
+      goToPage(currentPage + 1)
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      goToPage(1)
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      goToPage(pageCount)
+    } else if (event.key === '+' || event.key === '=') {
+      event.preventDefault()
+      chatActions.zoomArtifactPreview(PREVIEW_ZOOM_STEP)
+    } else if (event.key === '-') {
+      event.preventDefault()
+      chatActions.zoomArtifactPreview(-PREVIEW_ZOOM_STEP)
+    } else if (event.key === '0') {
+      event.preventDefault()
+      chatActions.setArtifactPreviewZoom(1)
+    }
+  }
+
   if (preview === null) return null
   const close = () => chatActions.closeArtifactPreview()
-  const pageLabel = preview.pageCount > 1
-    ? t('artifactPreviewPage', { page: preview.page, count: preview.pageCount })
+  const anyLoaded = Object.keys(pages).length > 0 || fallbackUrl !== ''
+  const pageLabel = pageCount > 1
+    ? t('artifactPreviewPage', { page: currentPage, count: pageCount })
     : ''
+  const officialAvailable = dshPreviewAvailable()
   return h(ModalBackdrop, { onDismiss: close, className: 'dsc-artifact-preview' },
     h('div', {
       className: 'dsc-modal dsc-artifact-preview-modal',
       role: 'dialog', 'aria-modal': 'true', 'aria-label': preview.file.name,
+      onKeyDown,
     },
       h('header', { className: 'dsc-modal-head' },
         h('div', { className: 'dsc-artifact-preview-head' },
@@ -1571,41 +1706,107 @@ function ArtifactPreviewDialog() {
           autoFocus: true, onClick: close,
         }, h(Icon, { name: 'close', size: 16 })),
       ),
-      h('div', { className: 'dsc-artifact-preview-body' },
-        preview.loading
+      h('div', { className: 'dsc-artifact-preview-body', ref: bodyRef, onScroll },
+        preview.loading && !anyLoaded
           ? h('div', { className: 'dsc-artifact-preview-state' }, h(Spinner, { size: 20 }), t('loading'))
-          : preview.error !== ''
+          : preview.error !== '' && !anyLoaded
             ? h('div', { className: 'dsc-artifact-preview-state is-error' },
                 h(Icon, { name: 'warning', size: 18 }),
                 h('span', null, t('artifactPreviewFailed', { message: preview.error })),
               )
-            : h('img', {
-                className: 'dsc-artifact-preview-image',
-                src: preview.url,
-                alt: preview.file.name,
-                draggable: 'false',
-              }),
+            : h('div', { className: 'dsc-artifact-preview-pages' },
+                Array.from({ length: pageCount }, (_value, index) => {
+                  const page = index + 1
+                  const url = urlOfPage(page)
+                  const size = sizes[page]
+                  const failure = pageErrors[page]
+                  return h('div', {
+                    key: page,
+                    className: 'dsc-artifact-preview-page',
+                    'data-page': String(page),
+                    ref: (node) => {
+                      if (node === null || node === undefined) pageRefs.current.delete(page)
+                      else pageRefs.current.set(page, node)
+                    },
+                  },
+                    url !== ''
+                      ? h('img', {
+                          className: 'dsc-artifact-preview-image',
+                          src: url,
+                          alt: pageCount > 1 ? `${preview.file.name} · ${page}` : preview.file.name,
+                          draggable: 'false',
+                          style: { width: `${zoomPercent}%` },
+                        })
+                      : failure !== undefined
+                        ? h('div', { className: 'dsc-artifact-preview-page-error' },
+                            h(Icon, { name: 'warning', size: 16 }),
+                            h('span', null, t('artifactPreviewPageFailed', { page, message: failure })),
+                            h('button', {
+                              type: 'button', className: 'dsc-secondary-button',
+                              onClick: () => chatActions.retryArtifactPreviewPage(page),
+                            }, t('artifactPreviewRetry')),
+                          )
+                        : h('div', {
+                            className: 'dsc-artifact-preview-placeholder',
+                            style: size === undefined ? undefined : { aspectRatio: `${size.width} / ${size.height}` },
+                          },
+                            h(Spinner, { size: 18 }),
+                            pageCount > 1
+                              ? h('span', null, t('artifactPreviewPage', { page, count: pageCount }))
+                              : null,
+                          ),
+                  )
+                }),
+              ),
       ),
       h('footer', { className: 'dsc-modal-foot' },
         h('span', { className: 'dsc-modal-foot-note' }, pageLabel),
-        preview.pageCount > 1
+        h('div', { className: 'dsc-artifact-preview-zoom' },
+          h('button', {
+            type: 'button', className: 'dsc-secondary-button dsc-artifact-preview-zoom-button',
+            title: t('artifactPreviewZoomOut'), 'aria-label': t('artifactPreviewZoomOut'),
+            disabled: zoom <= PREVIEW_ZOOM_MIN,
+            onClick: () => chatActions.zoomArtifactPreview(-PREVIEW_ZOOM_STEP),
+          }, '−'),
+          h('button', {
+            type: 'button', className: 'dsc-text-button dsc-artifact-preview-zoom-value',
+            title: t('artifactPreviewZoomFit'), 'aria-label': t('artifactPreviewZoomFit'),
+            onClick: () => chatActions.setArtifactPreviewZoom(1),
+          }, `${zoomPercent}%`),
+          h('button', {
+            type: 'button', className: 'dsc-secondary-button dsc-artifact-preview-zoom-button',
+            title: t('artifactPreviewZoomIn'), 'aria-label': t('artifactPreviewZoomIn'),
+            disabled: zoom >= PREVIEW_ZOOM_MAX,
+            onClick: () => chatActions.zoomArtifactPreview(PREVIEW_ZOOM_STEP),
+          }, '+'),
+        ),
+        pageCount > 1
           ? h('button', {
-              type: 'button', className: 'dsc-secondary-button',
-              disabled: preview.loading || preview.page <= 1,
-              onClick: () => chatActions.stepArtifactPreview(-1),
-            }, h(Icon, { name: 'chevronLeft', size: 14 }), t('artifactPrev'))
+              type: 'button', className: 'dsc-secondary-button dsc-artifact-preview-zoom-button',
+              title: t('artifactPrev'), 'aria-label': t('artifactPrev'),
+              disabled: currentPage <= 1,
+              onClick: () => goToPage(currentPage - 1),
+            }, h(Icon, { name: 'chevronLeft', size: 14 }))
           : null,
-        preview.pageCount > 1
+        pageCount > 1
           ? h('button', {
-              type: 'button', className: 'dsc-secondary-button',
-              disabled: preview.loading || preview.page >= preview.pageCount,
-              onClick: () => chatActions.stepArtifactPreview(1),
-            }, t('artifactNext'), h(Icon, { name: 'chevronRight', size: 14 }))
+              type: 'button', className: 'dsc-secondary-button dsc-artifact-preview-zoom-button',
+              title: t('artifactNext'), 'aria-label': t('artifactNext'),
+              disabled: currentPage >= pageCount,
+              onClick: () => goToPage(currentPage + 1),
+            }, h(Icon, { name: 'chevronRight', size: 14 }))
           : null,
         h('button', {
           type: 'button', className: 'dsc-secondary-button',
           onClick: () => { void chatActions.downloadArtifact(preview.file, preview.conversationId) },
         }, h(Icon, { name: 'continue', size: 14 }), t('artifactDownload')),
+        officialAvailable
+          ? h('button', {
+              type: 'button', className: 'dsc-secondary-button',
+              title: t('artifactOfficialPreviewHint'),
+              onClick: () => chatActions.openArtifactInDshPreview(),
+            }, t('artifactOfficialPreview'))
+          : null,
         h('button', {
           type: 'button', className: 'dsc-primary-button',
           onClick: () => { void chatActions.openArtifactFile(preview.file, preview.conversationId) },

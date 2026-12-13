@@ -436,6 +436,19 @@ const DICT_ZH = {
   artifactUploadFailed: '无法复制到文档工作区：{message}',
   artifactPrev: '上一页',
   artifactNext: '下一页',
+  documentsActivityTitle: '文档任务',
+  documentsActivityFallback: '文档',
+  documentsActivityFiles: '文件 · {count}',
+  documentsActivityMoreFiles: '另有 {count} 个',
+  artifactPreviewZoomIn: '放大',
+  artifactPreviewZoomOut: '缩小',
+  artifactPreviewZoomFit: '适应宽度',
+  artifactPreviewPageFailed: '第 {page} 页渲染失败：{message}',
+  artifactPreviewRetry: '重试',
+  artifactOfficialPreview: '在 DSH 预览中打开',
+  artifactOfficialPreviewHint: '离开 Chat，使用官方文档预览；桌面版启用原生 Office 预览时会渲染原生文档。',
+  artifactOfficialUnavailable: '当前环境没有可用的官方预览。',
+  artifactOfficialFailed: '无法打开官方预览：{message}',
   modelFlashDesc: '快速响应，支持图片理解，适合日常对话',
   modelProDesc: '推理能力更强，不支持图片理解；联网工具建议改用 Flash',
   modelNoVision: '不支持图片',
@@ -1094,6 +1107,19 @@ const DICT_EN = {
   artifactUploadFailed: 'Could not copy the file into the document workspace: {message}',
   artifactPrev: 'Previous page',
   artifactNext: 'Next page',
+  documentsActivityTitle: 'Documents',
+  documentsActivityFallback: 'Document',
+  documentsActivityFiles: 'Files · {count}',
+  documentsActivityMoreFiles: '+{count} more',
+  artifactPreviewZoomIn: 'Zoom in',
+  artifactPreviewZoomOut: 'Zoom out',
+  artifactPreviewZoomFit: 'Fit width',
+  artifactPreviewPageFailed: 'Page {page} could not be rendered: {message}',
+  artifactPreviewRetry: 'Retry',
+  artifactOfficialPreview: 'Open in DSH preview',
+  artifactOfficialPreviewHint: 'Leaves Chat for the official document preview; Desktop renders it natively when the Office preview bundle is enabled.',
+  artifactOfficialUnavailable: 'The official preview is not available in this environment.',
+  artifactOfficialFailed: 'Could not open the official preview: {message}',
   modelFlashDesc: 'Fast everyday chat, reads images',
   modelProDesc: 'Stronger reasoning, no image input; web tools prefer Flash',
   modelNoVision: 'No image input',
@@ -2979,7 +3005,24 @@ const ARTIFACT_EXT = new Set([
   'pdf', 'txt', 'md', 'markdown',
 ])
 const PREVIEW_EXT = new Set(['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'pdf'])
+/** Raster resolution requested from the Host: twice the CSS page width, capped by the Host. */
+const PREVIEW_DPI = 210
+/** Once the page count is known, the pages after the first warm up in one batch. */
+const PREVIEW_WARM_PAGES = 4
+/** Page loads stay one or two pages ahead of the scroll position. */
+const PREVIEW_AHEAD_PAGES = 2
+const PREVIEW_ZOOM_MIN = 0.5
+const PREVIEW_ZOOM_MAX = 3
+const PREVIEW_ZOOM_STEP = 0.25
+/** Page rasters retained per preview; pages far from the reader are released. */
+const PREVIEW_PAGE_CACHE = 32
+/** Pages this close to the reader are never released, whatever the page size. */
+const PREVIEW_PAGE_KEEP = 6
+/** Magic of the Host's framed preview batch: `DSCP`. */
+const PREVIEW_FRAME_MAGIC = 0x44534350
 let previewSequence = 0
+/** Pages currently requested for the open preview, as `${sequence}:${page}`. */
+const previewInFlight = new Set()
 
 function artifactFileOf(name) {
   const ext = String(name).split('.').pop().toLowerCase()
@@ -3035,6 +3078,78 @@ function releasePreviewUrl(preview) {
   }
 }
 
+/** Release every page render held by one preview, including the compatibility `url`. */
+function releasePreviewUrls(preview) {
+  if (preview === null || typeof preview !== 'object') return
+  const urls = new Set()
+  if (typeof preview.url === 'string' && preview.url !== '') urls.add(preview.url)
+  const pages = preview.pages ?? {}
+  for (const entry of Object.values(pages)) {
+    if (entry !== null && typeof entry === 'object' && typeof entry.url === 'string' && entry.url !== '') {
+      urls.add(entry.url)
+    }
+  }
+  for (const url of urls) releasePreviewUrl({ url })
+}
+
+/** One loaded page render, or the first page's legacy `url`, when present. */
+function previewPageEntry(preview, page) {
+  const entry = preview?.pages?.[page]
+  if (entry !== null && typeof entry === 'object' && typeof entry.url === 'string' && entry.url !== '') return entry
+  if (page === 1 && typeof preview?.url === 'string' && preview.url !== '') {
+    return { url: preview.url, width: 0, height: 0 }
+  }
+  return undefined
+}
+
+/** Decode one URL-encoded response header, tolerating an absent or malformed value. */
+function previewHeader(response, name) {
+  const value = response.headers.get(name) ?? ''
+  if (value === '') return ''
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * Read the Host's framed preview batch into `{ page, width, height, bytes }`
+ * entries. The layout is `DSCP`, the image count, then one fixed header and the
+ * PNG bytes per image; a malformed batch fails the whole range.
+ */
+function readPreviewFrames(buffer) {
+  const view = new DataView(buffer)
+  if (buffer.byteLength < 8 || view.getUint32(0) !== PREVIEW_FRAME_MAGIC) {
+    throw new Error('invalid preview response')
+  }
+  const count = view.getUint32(4)
+  if (count < 1 || count > 64) throw new Error('invalid preview response')
+  const frames = []
+  let offset = 8
+  for (let index = 0; index < count; index += 1) {
+    if (offset + 16 > buffer.byteLength) throw new Error('truncated preview response')
+    const page = view.getUint32(offset)
+    const width = view.getUint32(offset + 4)
+    const height = view.getUint32(offset + 8)
+    const length = view.getUint32(offset + 12)
+    offset += 16
+    if (length === 0 || offset + length > buffer.byteLength) throw new Error('truncated preview response')
+    frames.push({ page, width, height, bytes: new Uint8Array(buffer, offset, length) })
+    offset += length
+  }
+  return frames
+}
+
+/** The `dsh-resource://file/session/…` address of one absolute path, matching
+ * `@deepseek-ai/dsh-util-workspace-path`'s `sessionFileAddress` grammar. */
+function sessionFileAddress(sessionId, absolutePath) {
+  const encode = segment => encodeURIComponent(segment).replace(/%3A/gi, ':')
+  const normalized = String(absolutePath).replace(/\\/g, '/').replace(/^(?:\.\/)+/, '')
+  const encoded = normalized.split('/').map(encode).join('/')
+  return `dsh-resource://file/session/${encode(String(sessionId))}/${encoded}`
+}
+
 function openArtifactPreview(file, conversationId) {
   if (!artifactPreviewable(file)) {
     chatStore.toast(tr('artifactPreviewUnavailable'), 'warning')
@@ -3042,69 +3157,268 @@ function openArtifactPreview(file, conversationId) {
   }
   const id = artifactConversationId(conversationId)
   if (id === null) return
-  releasePreviewUrl(chatStore.state.preview)
+  previewSequence += 1
+  previewInFlight.clear()
+  releasePreviewUrls(chatStore.state.preview)
   chatStore.set({
     preview: {
       conversationId: id,
       file,
       page: 1,
-      pageCount: 1,
+      // Unknown until the first batch reports it; the dialog treats 0 as one page.
+      pageCount: 0,
+      pages: {},
+      sizes: {},
+      pageErrors: {},
       url: '',
       loading: true,
       error: '',
       missingFonts: '',
+      zoom: 1,
+      sessionId: '',
+      path: '',
     },
   })
-  void loadArtifactPreviewPage(1)
+  // One page first: its response carries the page count, so the warm-up batch
+  // never asks the Host to render a page past the end of the document.
+  void loadArtifactPreviewPages(1, 1)
 }
 
-async function loadArtifactPreviewPage(page) {
+/**
+ * Fetch one consecutive run of missing pages for the open preview, as a single
+ * framed response. Pages already rendered, failed, or in flight are skipped, so
+ * scrolling and navigation may call this freely; the run starts at `startPage`
+ * and stops at the first gap.
+ */
+async function loadArtifactPreviewPages(startPage, count) {
   const preview = chatStore.state.preview
   if (preview === null) return
-  const sequence = ++previewSequence
-  chatStore.set({ preview: { ...preview, loading: true, error: '' } })
+  const sequence = previewSequence
+  const knownCount = Number(preview.pageCount) > 0 ? Number(preview.pageCount) : Infinity
+  const pages = []
+  for (let page = Math.max(1, Math.floor(startPage)); page < startPage + count && page <= knownCount; page += 1) {
+    if (previewPageEntry(preview, page) !== undefined) continue
+    if (preview.pageErrors?.[page] !== undefined) continue
+    if (previewInFlight.has(`${sequence}:${page}`)) continue
+    if (pages.length > 0 && page !== pages[pages.length - 1] + 1) break
+    pages.push(page)
+  }
+  if (pages.length === 0) return
+  for (const page of pages) previewInFlight.add(`${sequence}:${page}`)
+  const first = pages[0]
   try {
     const response = await hostFetch(
       `/api/deepseek-chat/artifact/preview?conversationId=${encodeURIComponent(preview.conversationId)}`
-      + `&file=${encodeURIComponent(preview.file.relPath)}&page=${page}`,
+      + `&file=${encodeURIComponent(preview.file.relPath)}&page=${first}&count=${pages.length}`
+      + `&dpi=${PREVIEW_DPI}`,
     )
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    const blob = await response.blob()
     if (sequence !== previewSequence) return
-    const url = URL.createObjectURL(blob)
-    const pageCount = Math.max(1, Number(response.headers.get('x-page-count') ?? '1') || 1)
-    const fonts = decodeURIComponent(response.headers.get('x-missing-fonts') ?? '')
     const current = chatStore.state.preview
-    if (current === null || sequence !== previewSequence) {
-      URL.revokeObjectURL(url)
+    if (current === null) return
+    const sessionId = previewHeader(response, 'x-file-session')
+    const absolutePath = previewHeader(response, 'x-file-path')
+    if (!response.ok) {
+      const message = `HTTP ${response.status}`
+      const loaded = Object.keys(current.pages ?? {}).length > 0
+      const pageErrors = { ...(current.pageErrors ?? {}) }
+      if (loaded) for (const page of pages) pageErrors[page] = message
+      chatStore.set({
+        preview: {
+          ...current,
+          ...(sessionId === '' ? {} : { sessionId }),
+          ...(absolutePath === '' ? {} : { path: absolutePath }),
+          loading: false,
+          error: loaded ? current.error : message,
+          pageErrors,
+        },
+      })
       return
     }
-    releasePreviewUrl(current)
+    const frames = readPreviewFrames(await response.arrayBuffer())
+    if (sequence !== previewSequence) return
+    const latest = chatStore.state.preview
+    if (latest === null) return
+    const nextPages = { ...(latest.pages ?? {}) }
+    const nextSizes = { ...(latest.sizes ?? {}) }
+    for (const [index, frame] of frames.entries()) {
+      const page = frame.page > 0 ? frame.page : (pages[index] ?? first + index)
+      const url = URL.createObjectURL(new Blob([frame.bytes], { type: 'image/png' }))
+      nextPages[page] = { url, width: frame.width, height: frame.height }
+      if (frame.width > 0 && frame.height > 0) nextSizes[page] = { width: frame.width, height: frame.height }
+    }
+    const fonts = previewHeader(response, 'x-missing-fonts')
+    const nextPageCount = Math.max(1, Number(response.headers.get('x-page-count') ?? '0') || latest.pageCount || 1)
+    const firstResponse = Number(latest.pageCount) < 1
+    // Bound the retained rasters: release the pages farthest from the reader
+    // first, never the current page or its two neighbours.
+    const cached = Object.keys(nextPages).map(Number).filter(page => Number.isFinite(page))
+    let removed = 0
+    if (cached.length > PREVIEW_PAGE_CACHE) {
+      const center = latest.page ?? 1
+      const farthest = cached
+        .filter(page => Math.abs(page - center) > PREVIEW_PAGE_KEEP)
+        .sort((left, right) => Math.abs(right - center) - Math.abs(left - center))
+      for (const page of farthest) {
+        if (cached.length - removed <= PREVIEW_PAGE_CACHE) break
+        releasePreviewUrl(nextPages[page])
+        delete nextPages[page]
+        removed += 1
+      }
+    }
     chatStore.set({
-      preview: { ...current, page, pageCount, url, loading: false, error: '', missingFonts: fonts },
+      preview: {
+        ...latest,
+        ...(sessionId === '' ? {} : { sessionId }),
+        ...(absolutePath === '' ? {} : { path: absolutePath }),
+        pages: nextPages,
+        sizes: nextSizes,
+        pageCount: nextPageCount,
+        url: nextPages[latest.page]?.url ?? latest.url,
+        loading: false,
+        error: '',
+        ...(fonts === '' ? {} : { missingFonts: fonts }),
+      },
     })
+    if (firstResponse && nextPageCount > 1) {
+      void loadArtifactPreviewPages((latest.page ?? 1) + 1, PREVIEW_WARM_PAGES - 1)
+    }
   } catch (error) {
     if (sequence !== previewSequence) return
     const current = chatStore.state.preview
     if (current === null) return
+    const message = error instanceof Error ? error.message : String(error)
+    const loaded = Object.keys(current.pages ?? {}).length > 0
+    const pageErrors = { ...(current.pageErrors ?? {}) }
+    if (loaded) for (const page of pages) pageErrors[page] = message
     chatStore.set({
-      preview: { ...current, loading: false, error: error instanceof Error ? error.message : String(error) },
+      preview: {
+        ...current,
+        loading: false,
+        error: loaded ? current.error : message,
+        pageErrors,
+      },
     })
+  } finally {
+    for (const page of pages) previewInFlight.delete(`${sequence}:${page}`)
   }
 }
 
-function stepArtifactPreview(delta) {
+/** Render one page and the page after it, unless they are already loaded or loading. */
+function ensureArtifactPreviewPage(page) {
+  void loadArtifactPreviewPages(page, PREVIEW_AHEAD_PAGES)
+}
+
+/** Make one page current: remember it and render it if needed. */
+function goToArtifactPreviewPage(page) {
   const preview = chatStore.state.preview
-  if (preview === null || preview.loading) return
-  const page = Math.min(preview.pageCount, Math.max(1, preview.page + delta))
-  if (page === preview.page) return
-  void loadArtifactPreviewPage(page)
+  if (preview === null) return
+  const target = Math.min(Math.max(1, Math.floor(page) || 1), Math.max(1, preview.pageCount ?? 1))
+  if (target !== preview.page) {
+    const entry = previewPageEntry(preview, target)
+    chatStore.set({ preview: { ...preview, page: target, url: entry?.url ?? '' } })
+  }
+  ensureArtifactPreviewPage(target)
+}
+
+/** Record the page under the reader's viewport without requesting it. */
+function setArtifactPreviewPage(page) {
+  const preview = chatStore.state.preview
+  if (preview === null) return
+  const target = Math.min(Math.max(1, Math.floor(page) || 1), Math.max(1, preview.pageCount ?? 1))
+  if (target === preview.page) return
+  chatStore.set({ preview: { ...preview, page: target } })
+}
+
+/** Clamp and store one zoom factor; `1` fits the page width. */
+function setArtifactPreviewZoom(zoom) {
+  const preview = chatStore.state.preview
+  if (preview === null) return
+  const value = Math.round(Number(zoom) * 100) / 100
+  if (!Number.isFinite(value)) return
+  const next = Math.min(PREVIEW_ZOOM_MAX, Math.max(PREVIEW_ZOOM_MIN, value))
+  if (next === preview.zoom) return
+  chatStore.set({ preview: { ...preview, zoom: next } })
+}
+
+/** Move the zoom by one step from the current factor. */
+function zoomArtifactPreview(delta) {
+  const preview = chatStore.state.preview
+  if (preview === null) return
+  setArtifactPreviewZoom((preview.zoom ?? 1) + delta)
+}
+
+/** Clear one page's failure and request it again. */
+function retryArtifactPreviewPage(page) {
+  const preview = chatStore.state.preview
+  if (preview === null) return
+  const pageErrors = { ...(preview.pageErrors ?? {}) }
+  delete pageErrors[page]
+  chatStore.set({ preview: { ...preview, pageErrors, error: '' } })
+  void loadArtifactPreviewPages(page, 1)
 }
 
 function closeArtifactPreview() {
   previewSequence += 1
-  releasePreviewUrl(chatStore.state.preview)
+  previewInFlight.clear()
+  releasePreviewUrls(chatStore.state.preview)
   chatStore.set({ preview: null })
+}
+
+/** The official right Sidebar navigation service, when this Client has one. */
+function dshPreviewService() {
+  try {
+    const service = appCtx?.get?.('sidebarRight')
+    return service !== undefined && service !== null && typeof service.openResource === 'function'
+      ? service
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Whether this Client runs with the official right Sidebar preview available. */
+function dshPreviewAvailable() {
+  return dshPreviewService() !== undefined
+}
+
+/** The official DSH preview service and this file's Session address parts. */
+function artifactOfficialTarget() {
+  const service = dshPreviewService()
+  if (service === undefined) return undefined
+  const preview = chatStore.state.preview
+  if (preview === null) return undefined
+  const sessionId = typeof preview.sessionId === 'string' ? preview.sessionId : ''
+  const absolutePath = typeof preview.path === 'string' ? preview.path : ''
+  if (sessionId === '' || absolutePath === '') return undefined
+  return { service, sessionId, absolutePath }
+}
+
+/**
+ * Hand this file to the official Sidebar document preview, which renders PDFs
+ * with the official viewer, spreadsheets with the grid, and Office files with
+ * the native Desktop renderer when that bundle is enabled. The Chat view covers
+ * the whole frame, so the preview is only visible after Chat closes; the panel
+ * opens first so a failure leaves the dialog where it was.
+ */
+function openArtifactInDshPreview() {
+  const target = artifactOfficialTarget()
+  if (target === undefined) {
+    chatStore.toast(tr('artifactOfficialUnavailable'), 'warning')
+    return
+  }
+  try {
+    target.service.openResource(sessionFileAddress(target.sessionId, target.absolutePath), {
+      destination: 'sidebar',
+    })
+  } catch (error) {
+    chatStore.toast(
+      tr('artifactOfficialFailed', { message: error instanceof Error ? error.message : String(error) }),
+      'error',
+    )
+    return
+  }
+  closeArtifactPreview()
+  closeChat()
 }
 
 async function openArtifactFile(file, conversationId) {
@@ -5272,8 +5586,13 @@ const chatActions = {
   renameKnowledgeBase,
   toggleKnowledgeBase,
   openArtifactPreview,
-  loadArtifactPreviewPage,
-  stepArtifactPreview,
+  ensureArtifactPreviewPage,
+  goToArtifactPreviewPage,
+  setArtifactPreviewPage,
+  retryArtifactPreviewPage,
+  setArtifactPreviewZoom,
+  zoomArtifactPreview,
+  openArtifactInDshPreview,
   closeArtifactPreview,
   openArtifactFile,
   downloadArtifact,
@@ -15669,22 +15988,157 @@ function ConfirmDialog() {  const t = useT()
 }
 
 /**
- * Read-only document preview. Office Kit renders one page as PNG in the Host, so
- * the dialog only shows an <img>; opening the file in its native application
- * stays available from the footer.
+ * Read-only document preview. Office Kit renders pages as PNG in the Host, so the
+ * dialog stacks every page in one scroll surface: pages arrive in small batches as
+ * the reader scrolls, the zoom control trades detail for overview, and the
+ * official DSH preview stays one action away because this full-frame Chat overlay
+ * cannot host the right Sidebar's document tab.
  */
 function ArtifactPreviewDialog() {
   const t = useT()
   const preview = useChat(state => state.preview)
+  const [currentPage, setCurrentPage] = React.useState(() => Math.max(1, preview?.page ?? 1))
+  const bodyRef = React.useRef(null)
+  const pageRefs = React.useRef(new Map())
+  const scrollFrame = React.useRef(0)
+
+  const pageCount = Math.max(1, preview?.pageCount ?? 1)
+  const zoom = preview?.zoom ?? 1
+  const zoomPercent = Math.round(zoom * 100)
+  const pages = preview?.pages ?? {}
+  const sizes = preview?.sizes ?? {}
+  const pageErrors = preview?.pageErrors ?? {}
+  const fallbackUrl = typeof preview?.url === 'string' ? preview.url : ''
+
+  /** The rendered URL of one page; the first page keeps the pre-batch state's URL. */
+  const urlOfPage = (page) => {
+    const entry = pages[page]
+    if (entry !== undefined && typeof entry.url === 'string') return entry.url
+    return page === 1 ? fallbackUrl : ''
+  }
+
+  /** Scroll the page stack so one page's top sits under the dialog header. */
+  const showPage = React.useCallback((page, smooth) => {
+    const root = bodyRef.current
+    const node = pageRefs.current.get(page)
+    if (root === null || node === undefined || node === null) return
+    const top = node.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - 14
+    if (smooth === true && typeof root.scrollTo === 'function') root.scrollTo({ top, behavior: 'smooth' })
+    else root.scrollTop = Math.max(0, top)
+  }, [])
+
+  const goToPage = (page) => {
+    const target = Math.min(pageCount, Math.max(1, Math.floor(page) || 1))
+    setCurrentPage(target)
+    chatActions.goToArtifactPreviewPage(target)
+    showPage(target, true)
+  }
+
+  // A new file starts at its first page and the top of the scroll surface.
+  React.useEffect(() => {
+    setCurrentPage(Math.max(1, preview?.page ?? 1))
+    const root = bodyRef.current
+    if (root !== null) root.scrollTop = 0
+  }, [preview?.conversationId, preview?.file?.relPath])
+
+  // Make sure the current page is requested when the dialog mounts on a preview
+  // whose pages were dropped. The store deduplicates every page in flight.
+  React.useEffect(() => {
+    if (preview === null) return
+    chatActions.ensureArtifactPreviewPage(preview.page ?? 1)
+  }, [preview?.conversationId, preview?.file?.relPath])
+
+  // Render pages as they approach the scroll viewport. The observer is rebuilt
+  // when the page count becomes known, so late placeholders join it.
+  React.useEffect(() => {
+    if (preview === null) return undefined
+    const root = bodyRef.current
+    if (root === null || typeof IntersectionObserver !== 'function') return undefined
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        const page = Number(entry.target.getAttribute('data-page'))
+        if (!Number.isFinite(page) || page < 1) continue
+        chatActions.ensureArtifactPreviewPage(page)
+      }
+    }, { root, rootMargin: '320px 0px', threshold: 0.01 })
+    for (const node of pageRefs.current.values()) {
+      if (node !== null && node !== undefined) observer.observe(node)
+    }
+    return () => observer.disconnect()
+  }, [preview?.conversationId, preview?.file?.relPath, pageCount])
+
+  // The page whose top edge passed the viewport top is the page the reader is on.
+  const trackPage = () => {
+    const root = bodyRef.current
+    if (root === null) return
+    const rootTop = root.getBoundingClientRect().top
+    let visible = 1
+    for (const [page, node] of pageRefs.current) {
+      if (node === null || node === undefined) continue
+      if (node.getBoundingClientRect().top - rootTop <= 48) visible = Math.max(visible, page)
+    }
+    setCurrentPage(visible)
+    // The store's page is the cache's centre, so scrolling to a page keeps the
+    // render cache around what the reader actually sees.
+    chatActions.setArtifactPreviewPage(visible)
+  }
+  const onScroll = () => {
+    if (scrollFrame.current !== 0) return
+    if (typeof requestAnimationFrame !== 'function') {
+      trackPage()
+      return
+    }
+    scrollFrame.current = requestAnimationFrame(() => {
+      scrollFrame.current = 0
+      trackPage()
+    })
+  }
+  React.useEffect(() => () => {
+    if (scrollFrame.current !== 0 && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(scrollFrame.current)
+    }
+    scrollFrame.current = 0
+  }, [])
+
+  const onKeyDown = (event) => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+      event.preventDefault()
+      goToPage(currentPage - 1)
+    } else if (event.key === 'ArrowRight' || event.key === 'PageDown') {
+      event.preventDefault()
+      goToPage(currentPage + 1)
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      goToPage(1)
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      goToPage(pageCount)
+    } else if (event.key === '+' || event.key === '=') {
+      event.preventDefault()
+      chatActions.zoomArtifactPreview(PREVIEW_ZOOM_STEP)
+    } else if (event.key === '-') {
+      event.preventDefault()
+      chatActions.zoomArtifactPreview(-PREVIEW_ZOOM_STEP)
+    } else if (event.key === '0') {
+      event.preventDefault()
+      chatActions.setArtifactPreviewZoom(1)
+    }
+  }
+
   if (preview === null) return null
   const close = () => chatActions.closeArtifactPreview()
-  const pageLabel = preview.pageCount > 1
-    ? t('artifactPreviewPage', { page: preview.page, count: preview.pageCount })
+  const anyLoaded = Object.keys(pages).length > 0 || fallbackUrl !== ''
+  const pageLabel = pageCount > 1
+    ? t('artifactPreviewPage', { page: currentPage, count: pageCount })
     : ''
+  const officialAvailable = dshPreviewAvailable()
   return h(ModalBackdrop, { onDismiss: close, className: 'dsc-artifact-preview' },
     h('div', {
       className: 'dsc-modal dsc-artifact-preview-modal',
       role: 'dialog', 'aria-modal': 'true', 'aria-label': preview.file.name,
+      onKeyDown,
     },
       h('header', { className: 'dsc-modal-head' },
         h('div', { className: 'dsc-artifact-preview-head' },
@@ -15698,41 +16152,107 @@ function ArtifactPreviewDialog() {
           autoFocus: true, onClick: close,
         }, h(Icon, { name: 'close', size: 16 })),
       ),
-      h('div', { className: 'dsc-artifact-preview-body' },
-        preview.loading
+      h('div', { className: 'dsc-artifact-preview-body', ref: bodyRef, onScroll },
+        preview.loading && !anyLoaded
           ? h('div', { className: 'dsc-artifact-preview-state' }, h(Spinner, { size: 20 }), t('loading'))
-          : preview.error !== ''
+          : preview.error !== '' && !anyLoaded
             ? h('div', { className: 'dsc-artifact-preview-state is-error' },
                 h(Icon, { name: 'warning', size: 18 }),
                 h('span', null, t('artifactPreviewFailed', { message: preview.error })),
               )
-            : h('img', {
-                className: 'dsc-artifact-preview-image',
-                src: preview.url,
-                alt: preview.file.name,
-                draggable: 'false',
-              }),
+            : h('div', { className: 'dsc-artifact-preview-pages' },
+                Array.from({ length: pageCount }, (_value, index) => {
+                  const page = index + 1
+                  const url = urlOfPage(page)
+                  const size = sizes[page]
+                  const failure = pageErrors[page]
+                  return h('div', {
+                    key: page,
+                    className: 'dsc-artifact-preview-page',
+                    'data-page': String(page),
+                    ref: (node) => {
+                      if (node === null || node === undefined) pageRefs.current.delete(page)
+                      else pageRefs.current.set(page, node)
+                    },
+                  },
+                    url !== ''
+                      ? h('img', {
+                          className: 'dsc-artifact-preview-image',
+                          src: url,
+                          alt: pageCount > 1 ? `${preview.file.name} · ${page}` : preview.file.name,
+                          draggable: 'false',
+                          style: { width: `${zoomPercent}%` },
+                        })
+                      : failure !== undefined
+                        ? h('div', { className: 'dsc-artifact-preview-page-error' },
+                            h(Icon, { name: 'warning', size: 16 }),
+                            h('span', null, t('artifactPreviewPageFailed', { page, message: failure })),
+                            h('button', {
+                              type: 'button', className: 'dsc-secondary-button',
+                              onClick: () => chatActions.retryArtifactPreviewPage(page),
+                            }, t('artifactPreviewRetry')),
+                          )
+                        : h('div', {
+                            className: 'dsc-artifact-preview-placeholder',
+                            style: size === undefined ? undefined : { aspectRatio: `${size.width} / ${size.height}` },
+                          },
+                            h(Spinner, { size: 18 }),
+                            pageCount > 1
+                              ? h('span', null, t('artifactPreviewPage', { page, count: pageCount }))
+                              : null,
+                          ),
+                  )
+                }),
+              ),
       ),
       h('footer', { className: 'dsc-modal-foot' },
         h('span', { className: 'dsc-modal-foot-note' }, pageLabel),
-        preview.pageCount > 1
+        h('div', { className: 'dsc-artifact-preview-zoom' },
+          h('button', {
+            type: 'button', className: 'dsc-secondary-button dsc-artifact-preview-zoom-button',
+            title: t('artifactPreviewZoomOut'), 'aria-label': t('artifactPreviewZoomOut'),
+            disabled: zoom <= PREVIEW_ZOOM_MIN,
+            onClick: () => chatActions.zoomArtifactPreview(-PREVIEW_ZOOM_STEP),
+          }, '−'),
+          h('button', {
+            type: 'button', className: 'dsc-text-button dsc-artifact-preview-zoom-value',
+            title: t('artifactPreviewZoomFit'), 'aria-label': t('artifactPreviewZoomFit'),
+            onClick: () => chatActions.setArtifactPreviewZoom(1),
+          }, `${zoomPercent}%`),
+          h('button', {
+            type: 'button', className: 'dsc-secondary-button dsc-artifact-preview-zoom-button',
+            title: t('artifactPreviewZoomIn'), 'aria-label': t('artifactPreviewZoomIn'),
+            disabled: zoom >= PREVIEW_ZOOM_MAX,
+            onClick: () => chatActions.zoomArtifactPreview(PREVIEW_ZOOM_STEP),
+          }, '+'),
+        ),
+        pageCount > 1
           ? h('button', {
-              type: 'button', className: 'dsc-secondary-button',
-              disabled: preview.loading || preview.page <= 1,
-              onClick: () => chatActions.stepArtifactPreview(-1),
-            }, h(Icon, { name: 'chevronLeft', size: 14 }), t('artifactPrev'))
+              type: 'button', className: 'dsc-secondary-button dsc-artifact-preview-zoom-button',
+              title: t('artifactPrev'), 'aria-label': t('artifactPrev'),
+              disabled: currentPage <= 1,
+              onClick: () => goToPage(currentPage - 1),
+            }, h(Icon, { name: 'chevronLeft', size: 14 }))
           : null,
-        preview.pageCount > 1
+        pageCount > 1
           ? h('button', {
-              type: 'button', className: 'dsc-secondary-button',
-              disabled: preview.loading || preview.page >= preview.pageCount,
-              onClick: () => chatActions.stepArtifactPreview(1),
-            }, t('artifactNext'), h(Icon, { name: 'chevronRight', size: 14 }))
+              type: 'button', className: 'dsc-secondary-button dsc-artifact-preview-zoom-button',
+              title: t('artifactNext'), 'aria-label': t('artifactNext'),
+              disabled: currentPage >= pageCount,
+              onClick: () => goToPage(currentPage + 1),
+            }, h(Icon, { name: 'chevronRight', size: 14 }))
           : null,
         h('button', {
           type: 'button', className: 'dsc-secondary-button',
           onClick: () => { void chatActions.downloadArtifact(preview.file, preview.conversationId) },
         }, h(Icon, { name: 'continue', size: 14 }), t('artifactDownload')),
+        officialAvailable
+          ? h('button', {
+              type: 'button', className: 'dsc-secondary-button',
+              title: t('artifactOfficialPreviewHint'),
+              onClick: () => chatActions.openArtifactInDshPreview(),
+            }, t('artifactOfficialPreview'))
+          : null,
         h('button', {
           type: 'button', className: 'dsc-primary-button',
           onClick: () => { void chatActions.openArtifactFile(preview.file, preview.conversationId) },
@@ -20438,19 +20958,70 @@ h4.dsc-heading, h5.dsc-heading, h6.dsc-heading { font-size: 15px; }
   flex: 1;
   min-height: 0;
   padding: 14px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   overflow: auto;
+  overscroll-behavior: contain;
   background: color-mix(in srgb, var(--dsc-text) 4%, var(--dsc-layer2));
 }
+.dsc-artifact-preview-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.dsc-artifact-preview-page {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
 .dsc-artifact-preview-image {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
+  display: block;
+  width: 100%;
   border-radius: 6px;
   background: var(--dsc-bg);
   box-shadow: var(--dsc-shadow-soft);
+}
+.dsc-artifact-preview-placeholder,
+.dsc-artifact-preview-page-error {
+  width: 100%;
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px dashed var(--dsc-border);
+  border-radius: 6px;
+  background: var(--dsc-bg);
+  color: var(--dsc-muted);
+  font-size: 12px;
+}
+.dsc-artifact-preview-page-error {
+  flex-direction: column;
+  padding: 16px;
+  color: var(--dsc-warn);
+  border-color: color-mix(in srgb, var(--dsc-warn) 34%, var(--dsc-border));
+  text-align: center;
+}
+.dsc-artifact-preview-page-error .dsc-secondary-button { height: 30px; }
+.dsc-artifact-preview-body > .dsc-artifact-preview-state {
+  min-height: 220px;
+  justify-content: center;
+}
+.dsc-artifact-preview-zoom {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.dsc-artifact-preview-zoom-button {
+  height: 30px;
+  min-width: 30px;
+  padding: 0 8px;
+}
+.dsc-artifact-preview-zoom-value {
+  height: 30px;
+  min-width: 52px;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
 }
 .dsc-artifact-preview-state { display: flex; align-items: center; gap: 9px; color: var(--dsc-muted); font-size: 12.6px; }
 .dsc-artifact-preview-state.is-error { color: var(--dsc-warn); }
@@ -20698,6 +21269,199 @@ function injectChatStyles() {
   return () => style.remove()
 }
 
+/* ---- 68-documents-activity.js ---- */
+/**
+ * Session panel activity: one Chat document task, shown against the Documents
+ * Agent Session it runs in.
+ *
+ * A Chat document task is not the Session the Chat UI is drawn in: it is a
+ * separate Agent Session created inside the shared `Documents` workspace, and
+ * its conversation workspace records the title, status and produced files. This
+ * activity asks the Host for exactly that Session, so opening the Documents
+ * Session in Agent mode lists the task in the Session panel and counts it on the
+ * Session island while it runs. Every other Session answers with no task, so the
+ * section stays hidden there.
+ */
+
+const DOCUMENTS_ACTIVITY_ID = 'deepseek-chat-documents'
+
+/** Refresh cadence while the task runs or waits for approval. */
+const DOCUMENTS_ACTIVITY_LIVE_MS = 5000
+
+/** Refresh cadence for a settled or not-yet-recorded task. */
+const DOCUMENTS_ACTIVITY_IDLE_MS = 20000
+
+/** Produced files listed in the hover card before it summarizes the rest. */
+const DOCUMENTS_ACTIVITY_FILE_LINES = 6
+
+/** Every status the panel understands; the Host may report `inactive` for an unknown task. */
+const DOCUMENTS_ACTIVITY_STATUSES = new Set([
+  'running', 'attention', 'waiting', 'done', 'failed', 'canceled', 'inactive',
+])
+
+/**
+ * Map one Host task payload onto the panel's activity item list.
+ * @param task - `{ title, status, updatedAt, files }` from the Host, or null.
+ * @param t - the Chat dictionary translator.
+ * @returns one task item, or an empty list when this Session has no task.
+ */
+function documentsActivityItems(task, t = tr) {
+  if (task === null || typeof task !== 'object') return []
+  const rawStatus = typeof task.status === 'string' ? task.status : ''
+  const status = DOCUMENTS_ACTIVITY_STATUSES.has(rawStatus) ? rawStatus : 'inactive'
+  const title = typeof task.title === 'string' ? task.title.trim() : ''
+  const files = Array.isArray(task.files) ? task.files : []
+  const lines = []
+  if (files.length > 0) {
+    lines.push(t('documentsActivityFiles', { count: files.length }))
+    for (const file of files.slice(0, DOCUMENTS_ACTIVITY_FILE_LINES)) {
+      const name = file !== null && typeof file === 'object' && typeof file.name === 'string' ? file.name : ''
+      if (name !== '') lines.push(name)
+    }
+    if (files.length > DOCUMENTS_ACTIVITY_FILE_LINES) {
+      lines.push(t('documentsActivityMoreFiles', { count: files.length - DOCUMENTS_ACTIVITY_FILE_LINES }))
+    }
+  }
+  return [{
+    id: 'task',
+    status,
+    text: title !== '' ? title : t('documentsActivityFallback'),
+    // Numeric: the panel ticks elapsed time while running and relative time once settled.
+    time: typeof task.updatedAt === 'number' ? task.updatedAt : null,
+    details: lines.length > 0 ? { description: lines } : undefined,
+  }]
+}
+
+/**
+ * The observable snapshot the Session panel subscribes to for one Session.
+ *
+ * It polls the Host only while subscribed, aborts an in-flight read when the
+ * panel closes, and keeps its item array identity between equal reads so the
+ * panel repaints nothing it already shows.
+ * @param sessionId - the Session whose document task to report.
+ * @returns the activity item snapshot for that Session.
+ */
+function documentsActivitySnapshot(sessionId) {
+  let items = []
+  let raw = null
+  let timer = null
+  let loading = false
+  let controller = null
+  let active = false
+  const listeners = new Set()
+
+  const notify = () => {
+    for (const listener of [...listeners]) listener()
+  }
+
+  const schedule = (delayMs) => {
+    if (!active) return
+    if (timer !== null) clearTimeout(timer)
+    timer = setTimeout(() => {
+      timer = null
+      void load()
+    }, delayMs)
+  }
+
+  const load = async () => {
+    if (!active || loading) return
+    loading = true
+    controller = typeof AbortController === 'function' ? new AbortController() : null
+    let task = null
+    try {
+      const response = await hostFetch(
+        `/api/deepseek-chat/artifact/activity?sessionId=${encodeURIComponent(sessionId)}`,
+        {
+          method: 'GET',
+          ...(controller === null ? {} : { signal: controller.signal }),
+        },
+      )
+      if (!response.ok) throw new Error(`HTTP ${response.status}`)
+      const data = await response.json()
+      if (data !== null && typeof data === 'object' && data.task !== null && typeof data.task === 'object') {
+        task = data.task
+      }
+    } catch {
+      // A closed panel or a Host that is still starting: keep the last list and retry later.
+    } finally {
+      loading = false
+      controller = null
+    }
+    if (!active) return
+    const next = task === null ? null : JSON.stringify(task)
+    if (next !== raw) {
+      raw = next
+      items = task === null ? [] : documentsActivityItems(task)
+      notify()
+    }
+    schedule(task !== null && (task.status === 'running' || task.status === 'attention')
+      ? DOCUMENTS_ACTIVITY_LIVE_MS
+      : DOCUMENTS_ACTIVITY_IDLE_MS)
+  }
+
+  return {
+    getSnapshot: () => items,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      if (active) return () => { listeners.delete(listener) }
+      active = true
+      void load()
+      return () => {
+        listeners.delete(listener)
+        if (listeners.size > 0) return
+        active = false
+        if (timer !== null) {
+          clearTimeout(timer)
+          timer = null
+        }
+        controller?.abort()
+      }
+    },
+  }
+}
+
+/** 16px document glyph for the keyed Session island icon slot. */
+function DocumentsActivityIcon() {
+  return h('svg', {
+    width: 16,
+    height: 16,
+    viewBox: '0 0 16 16',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.2,
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    'aria-hidden': true,
+  },
+  h('path', { d: 'M4.25 1.75h4.5L12 5v9.25H4.25z' }),
+  h('path', { d: 'M8.5 2v3.25H11.8' }))
+}
+
+/**
+ * Register the Chat documents activity, its Session island glyph, and their
+ * disposal with the plugin. The Session panel service is optional: without it
+ * (another composition, or an older Host) the Chat mode still runs untouched.
+ * @param ctx - the plugin's client root context.
+ */
+function registerDocumentsActivity(ctx) {
+  if (typeof ctx.inject !== 'function') return
+  ctx.inject(['sessionPanelActivities'], (scope) => {
+    scope.effect(() => scope.sessionPanelActivities.register({
+      id: DOCUMENTS_ACTIVITY_ID,
+      // After change requests (100) and before subagents (200): Chat's own work.
+      order: 150,
+      title: () => tr('documentsActivityTitle'),
+      observe: sessionId => documentsActivitySnapshot(String(sessionId)),
+    }), 'deepseek-chat-mode: documents session activity')
+  })
+  if (typeof ctx.slots?.inject === 'function') {
+    ctx.slots.inject('conversation.session.panel.activity.icon', () => ctx.slots.register({
+      name: 'conversation.session.panel.activity.icon',
+      key: DOCUMENTS_ACTIVITY_ID,
+    }, DocumentsActivityIcon))
+  }
+}
+
 /* ---- 70-main.js ---- */
 function apply(ctx) {
   setClientContext(ctx)
@@ -20732,6 +21496,9 @@ function apply(ctx) {
     // arrow.
     priority: -1,
   }, AgentBrandName))
+  // Chat document tasks in the Session panel, against their Documents Agent
+  // Session. Optional: the panel service may be absent from a composition.
+  registerDocumentsActivity(ctx)
   if (chatStore.state.open) void ensureBoot()
 }
 
@@ -20748,6 +21515,7 @@ if (typeof globalThis.__DSC_TEST_HOOK__ === 'function') {
     currentMode,
     isModeSwitchLocked,
     installUploadDiagnostics,
+    documentsActivityItems,
     ChatRoot,
     ModeSwitch,
     ModeMenu,
@@ -20778,6 +21546,9 @@ if (typeof globalThis.__DSC_TEST_HOOK__ === 'function') {
     AssistantMessage,
     ArtifactBlock,
     ArtifactPreviewDialog,
+    sessionFileAddress,
+    readPreviewFrames,
+    dshPreviewAvailable,
     UserMessage,
     UserMessageEditor,
     VersionNav,
