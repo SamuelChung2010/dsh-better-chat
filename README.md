@@ -24,7 +24,7 @@ dsh plugin add github:SamuelChung2010/DSHift
 
 **前置条件**
 
-- DeepSeek Harness `>=0.2.2-rc.5`
+- DeepSeek Harness `>=0.2.2-rc.5`(0.3.0-rc.1已验证可用)
 - 已登录的 DeepSeek 账号，或可用的 DeepSeek API Key
 - Windows 或 macOS 桌面端
 
