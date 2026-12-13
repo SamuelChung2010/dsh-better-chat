@@ -6,37 +6,36 @@
 
 [简体中文](README.md) | **English**
 
-**Go from conversation to action inside DeepSeek Harness.**
+**A native Chat mode alongside Agent in [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH).** Ask questions about local files and check the cited sources, bring your DeepSeek chats and memories with you, and hand a conversation to Agent when you’re ready to act.
 
-DSH Better Chat adds a native **DeepSeek Chat mode** alongside Agent mode in [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). Import DeepSeek chat history, bring long-term memory over from other platforms, and hand conversations off to Agent as tasks. Since v0.4.0, Chat also supports **voice input**; v1.0.0 adds **local read-only knowledge bases** and marks the first stable release; v1.2.0 targets DSH 0.3.0 and adds **read aloud** for every reply.
+[Quick start](#quick-start) · [Core features](#core-features) · [Documentation](#documentation) · [What's new](CHANGELOG.md)
 
-> **v1.2.0 — DSH 0.3.0 and read aloud**: targets DSH 0.3.0-rc.1 (the Documents preset now mounts `dsh-tool-document`), every reply can be read aloud, and the document preview gains continuous pages, zoom, and an official-preview handoff.
-
-> **v1.1.0 — Renamed**: DSHift is now **DSH Better Chat**. The npm package is `@samuelchung2010/dsh-better-chat`; data directories and existing chats, memories, and knowledge bases are unchanged.
-
-> **v1.0.0 — Knowledge Base**: add one or more local folders and Chat will find relevant courseware and notes for your question, read only the needed excerpts, and cite the source. The original files stay read-only.
+![DSH Better Chat interface demo](https://raw.githubusercontent.com/SamuelChung2010/dsh-better-chat/main/assets/dsh-better-chat-readme.gif)
 
 ## Quick start
 
-```sh
-# From npm (recommended)
-dsh plugin add @samuelchung2010/dsh-better-chat
+Requires **DeepSeek Harness `>=0.3.0-rc.1`** on Windows or macOS, and a signed-in DeepSeek account or API key.
 
-# Or install the latest main branch from GitHub
+```sh
+dsh plugin add @samuelchung2010/dsh-better-chat
+```
+
+Restart DSH or reload the plugin, then select **Chat** at the top of a blank page. If prompted, refresh the browser UI. Choose your sign-in method under **Chat Settings → Authentication**.
+
+**Upgrading from DSHift?** Remove the old `@samuelchung2010/dshift` plugin before adding the new package. Your chats, memories, and knowledge bases stay in the same data directory.
+
+<details>
+<summary>Other ways to install</summary>
+
+To install the latest code from `main`:
+
+```sh
 dsh plugin add github:SamuelChung2010/dsh-better-chat
 ```
 
-**Requirements**
+You can also select this repository directory from **Plugins**, or install a `.tgz` from [GitHub Releases](https://github.com/SamuelChung2010/dsh-better-chat/releases). Extract a `.zip` before installing from its directory.
 
-- DeepSeek Harness `>=0.3.0-rc.1`
-- A signed-in DeepSeek account or a DeepSeek API key
-- Windows or macOS desktop
-
-You can also pick this repository directory from DSH **Plugins**, or install the `.tgz` from [Releases](https://github.com/SamuelChung2010/dsh-better-chat/releases). A `.zip` must be extracted and installed from the resulting directory.
-
-Restart DSH or reload the plugin after installing the Host half; the browser side may ask for a refresh the first time.
-
-![DSH Better Chat interface demo](https://raw.githubusercontent.com/SamuelChung2010/dsh-better-chat/main/assets/dsh-better-chat-readme.gif)
+</details>
 
 ## Core features
 
@@ -44,29 +43,9 @@ Restart DSH or reload the plugin after installing the Host half; the browser sid
 
 The shared `Chat | Agent` switch moves between two views in the same window. Chat has its own conversations, search, drafts, and composer. Agent has its own sessions and workspaces. Switching preserves unsent drafts. The switch appears only on blank pages. Opening an existing conversation or sending the first message hides only the switch. It reappears when you return to a blank page.
 
-### Voice input
-
-Click the microphone to the right of the Chat composer to start recording, and click it again to stop. The browser converts the recording to 16 kHz mono PCM16 WAV and sends it through the DSH Host proxy to DeepSeek `/v1/tools/asr`. The transcript is inserted at the current caret without replacing existing text or sending automatically.
-
-- Recording shows a timer, the active microphone, and a live level meter; cancel at any time. Switching conversations or modes stops the task and releases the microphone.
-- One recording can be up to 120 seconds / 8 MiB. Recognition is non-streaming.
-- **Settings → Voice input** lists and selects microphones. A local silence check runs after recording, so a wrong or muted device is reported before upload.
-- Speech recognition uses a DeepSeek API key only (`DEEPSEEK_CHAT_API_KEY` or `DEEPSEEK_API_KEY`); the DSH account sign-in token is not accepted.
-
-### Read aloud
-
-Every finished reply has a **Read aloud** button: it hands that reply to DeepSeek cloud speech synthesis and plays the returned audio in the browser, and a second click stops it. Reading is billed per character; one reply reads up to 6,000 characters, and longer replies say that only the first part was read.
-
-- It uses the same authentication as Chat: either the DeepSeek account sign-in or an API key.
-- Starting another reading or switching conversations stops the previous one.
-
 ### Chat → Agent handoff
 
 When the discussion is ready, click **Hand off to Agent**. DSH Better Chat turns it into an editable task brief, lets you pick or create a Harness workspace, then opens a real Agent session with that brief as the first prompt.
-
-### Document editing
-
-Turn on **Documents** in the Chat composer to create or edit Word, Excel, and PowerPoint files, or to generate a PDF. Track progress and send additional instructions while the task runs. When it finishes, open or download the files from chat, or preview supported formats.
 
 ### Local knowledge base
 
@@ -78,13 +57,33 @@ Choose **Knowledge Base** from the composer's **+** menu and add a local folder 
 - Folders are accessed read-only. The Host proves the resolved path stays inside the chosen root and rejects traversal and symbolic-link or junction escapes; neither scanning nor reading writes, renames, deletes, or moves an original file.
 - When nothing matches, the answer says so explicitly instead of pretending to have read the courseware.
 
+### DeepSeek chat import
+
+Import an official DeepSeek App / web export ZIP locally. Titles, timestamps, thinking, search sources, answer branches, and recoverable images are preserved. Re-imports are deduplicated, and imported conversations can be continued or handed to an Agent.
+
 ### Long-term memory and migration
 
 Cross-conversation memory is stored locally, separately from chat history. Long-term memory is on by default, and **automatic extraction is off by default**. You can enable extraction in **Chat settings**. DSH Better Chat supports relevance-based memory injection, Memory Summary, Ask or Update, and imports from ChatGPT / Claude / Gemini. Turning off long-term memory stops retrieval, injection, and extraction.
 
-### DeepSeek chat import
+### Document editing
 
-Import an official DeepSeek App / web export ZIP locally. Titles, timestamps, thinking, search sources, answer branches, and recoverable images are preserved. Re-imports are deduplicated, and imported conversations can be continued or handed to an Agent.
+Turn on **Documents** in the Chat composer to create or edit Word, Excel, and PowerPoint files, or to generate a PDF. Track progress and send additional instructions while the task runs. When it finishes, open or download the files from chat, or preview supported formats.
+
+### Voice input
+
+Click the microphone to the right of the Chat composer to start recording, and click it again to stop. The browser converts the recording to 16 kHz mono PCM16 WAV for transcription. The transcript is inserted at the current caret without replacing existing text or sending automatically.
+
+- Recording shows a timer, the active microphone, and a live level meter; cancel at any time. Switching conversations or modes stops the task and releases the microphone.
+- One recording can be up to 120 seconds / 8 MiB. Recognition is non-streaming.
+- **Settings → Voice input** lists and selects microphones. A local silence check runs after recording, so a wrong or muted device is reported before upload.
+- Voice input uses a DeepSeek API key when available. Without a key, it can use the official DSH voice-input service if the experimental bundle is enabled. Otherwise it prompts for an API key.
+
+### Read aloud
+
+Every finished reply has a **Read aloud** button: it hands that reply to DeepSeek cloud speech synthesis and plays the returned audio in the browser, and a second click stops it. Reading is billed per character; one reply reads up to 6,000 characters, and longer replies say that only the first part was read.
+
+- It uses the same authentication as Chat: either the DeepSeek account sign-in or an API key.
+- Starting another reading or switching conversations stops the previous one.
 
 ## Other features
 
@@ -96,7 +95,38 @@ Import an official DeepSeek App / web export ZIP locally. Titles, timestamps, th
 - **Native-feeling interface**: English and Chinese, light and dark themes, responsive layout, and Windows / macOS styling.
 - **Zero additional npm runtime dependencies.** DSH Better Chat runs in the Harness environment.
 
+## Usage and authentication
+
+On a blank page, the shared `Chat | Agent` switch appears at the top. Chat needs authentication on first use: open **Chat settings → Authentication** and choose the DSH account or an API key. The default lookup order is:
+
+1. API key saved in Chat settings (`DEEPSEEK_CHAT_API_KEY`)
+2. `DEEPSEEK_API_KEY` from the DSH credential store or environment
+3. The signed-in DeepSeek account token
+
+API keys stay in the DSH Host process and are never sent to the browser. Enter sends, Shift + Enter inserts a newline, and the send key can be changed to Ctrl + Enter. Enter during an IME composition commits the candidate; it does not send. For voice input, see the [configuration guide](docs/configuration.md#认证).
+
+See the [user guide](docs/user-guide.md) for everyday workflows and [configuration](docs/configuration.md) for authentication and options. The detailed guides are currently written in Chinese.
+
+## Privacy, compatibility, and limitations
+
+- Chat history, long-term memory, import staging, and imported images stay under `$DSH_HOME/deepseek-chat/`. Knowledge base configuration lives in `knowledge.json` in the same directory; the folders themselves stay where they are. Import ZIPs are never uploaded. Chat, web search, file parsing, and memory extraction call the DeepSeek API on demand and may incur usage costs.
+- Knowledge base search and text extraction run locally. Only the matching excerpts are added to the current request as context, and each answer lists the files that were actually used.
+- Voice input sends the current recording to the DeepSeek ASR endpoint when using an API key, or hands it off to the official DSH voice-input service when using that fallback. Audio is processed in browser memory only; it is not written to disk or saved in chat history.
+- DSH Better Chat is an independent plugin verified on DSH `0.3.0-rc.1`. The Windows and macOS desktop interfaces were checked on real devices. The Web UI has undergone limited performance testing. Full Web compatibility still needs verification.
+- Math support is a chat-focused LaTeX subset. Mermaid covers flowcharts, sequence diagrams, pie charts, and basic class diagrams; unsupported syntax falls back to source instead of failing.
+- Stop a running answer before switching conversations or editing messages. `deepseek-v4-pro` does not support image understanding.
+- Voice input is non-streaming, up to 120 seconds / 8 MiB. Available microphones depend on which input devices the operating system exposes.
+- The first knowledge base version uses lightweight file-name and body matching, not embeddings or vector RAG. A scanned PDF with no text layer is reported as unreadable; there is no OCR.
+- The first mount of a 500-message dense conversation still takes about 3 seconds; that one-time cost is outside the typing path.
+
+See [limitations](docs/limitations.md) for the full list and platform/test boundaries.
+
 ## Beta 4 long-chat performance
+
+In a synthetic 500-message Markdown-heavy chat, typing latency fell from 118.3 ms to 14.5 ms at P95.
+
+<details>
+<summary>Benchmark setup and results</summary>
 
 Beta 4 rebuilds client subscriptions and render isolation: typing no longer re-renders historical messages, Markdown, or the sidebar, and streaming updates only the current answer. Measured on Windows 11, Intel Core Ultra 5 228V / 31.5 GB, Chrome 158 headless, the real DSH Web UI, with **synthetic conversations**:
 
@@ -108,31 +138,7 @@ Beta 4 rebuilds client subscriptions and render isolation: typing no longer re-r
 
 A normal keystroke now causes **zero** re-renders of historical messages, Markdown, or `renderBlocks`. P95 is the delay from the input event to a task after paint; these are local synthetic results and do not represent every user or macOS / Electron. See the [performance report](docs/perf/long-chat-performance.md) for method, raw data, and remaining bottlenecks.
 
-## Usage and authentication
-
-On a blank page, the shared `Chat | Agent` switch appears at the top. Chat needs authentication on first use: open **Chat settings → Authentication** and choose the DSH account or an API key. The default lookup order is:
-
-1. API key saved in Chat settings (`DEEPSEEK_CHAT_API_KEY`)
-2. `DEEPSEEK_API_KEY` from the DSH credential store or environment
-3. The signed-in DeepSeek account token
-
-API keys stay in the DSH Host process and are never sent to the browser. Enter sends, Shift + Enter inserts a newline, and the send key can be changed to Ctrl + Enter. Enter during an IME composition commits the candidate; it does not send. Voice input is the exception: it uses an API key only, never the account token.
-
-See the [user guide](docs/user-guide.md) for everyday workflows and [configuration](docs/configuration.md) for authentication and options. The detailed guides are currently written in Chinese.
-
-## Privacy, compatibility, and limitations
-
-- Chat history, long-term memory, import staging, and imported images stay under `$DSH_HOME/deepseek-chat/`. Knowledge base configuration lives in `knowledge.json` in the same directory; the folders themselves stay where they are. Import ZIPs are never uploaded. Chat, web search, file parsing, and memory extraction call the DeepSeek API on demand and may incur usage costs.
-- Knowledge base search and text extraction run locally. Only the matching excerpts are added to the current request as context, and each answer lists the files that were actually used.
-- Voice input sends the current recording to the DeepSeek ASR endpoint. Audio is processed in browser memory only; it is not written to disk or saved in chat history.
-- DSH Better Chat is an independent plugin verified on DSH `0.3.0-rc.1`. The Windows and macOS desktop interfaces were checked on real devices. The Web UI has undergone limited performance testing. Full Web compatibility still needs verification.
-- Math support is a chat-focused LaTeX subset. Mermaid covers flowcharts, sequence diagrams, pie charts, and basic class diagrams; unsupported syntax falls back to source instead of failing.
-- Stop a running answer before switching conversations or editing messages. `deepseek-v4-pro` does not support image understanding.
-- Voice input is non-streaming, up to 120 seconds / 8 MiB. It requires an API key, and the available microphones depend on which input devices the operating system exposes.
-- The first knowledge base version uses lightweight file-name and body matching, not embeddings or vector RAG. A scanned PDF with no text layer is reported as unreadable; there is no OCR.
-- The first mount of a 500-message dense conversation still takes about 3 seconds; that one-time cost is outside the typing path.
-
-See [limitations](docs/limitations.md) for the full list and platform/test boundaries.
+</details>
 
 ## Documentation
 

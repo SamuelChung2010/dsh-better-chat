@@ -6,37 +6,36 @@
 
 **简体中文** | [English](README.en.md)
 
-**从对话到行动，都在 DeepSeek Harness 内完成。**
+**在 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）里，Chat 和 Agent 并列。** 你可以用本地课件提问并查看引用来源，导入 DeepSeek 聊天记录和已有记忆，聊清楚后再把任务交给 Agent。
 
-DSH Better Chat 为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）加入原生 **DeepSeek Chat 模式**，与 Agent 模式并列。你可以导入 DeepSeek 聊天记录、跨平台迁移长期记忆，并把讨论直接交给 Agent 执行。从 v0.4.0 起，Chat 还支持 **语音输入**；v1.0.0 增加 **本地只读知识库**，这是 DSH Better Chat 的首个正式版；v1.2.0 起适配 DSH 0.3.0，并为每个回答加入 **朗读**。
+[快速开始](#快速开始) · [核心特色](#核心特色) · [文档](#文档) · [更新日志](CHANGELOG.md)
 
-> **v1.2.0 — DSH 0.3.0 与朗读**：适配 DSH 0.3.0-rc.1（Documents 预设改用 `dsh-tool-document`），每个回答可朗读，文档预览支持连续翻页、缩放与官方预览入口。
-
-> **v1.1.0 — 更名**：DSHift 更名为 **DSH Better Chat**，npm 包名同步改为 `@samuelchung2010/dsh-better-chat`；数据目录与已有聊天、记忆、知识库数据保持不变。
-
-> **v1.0.0 — 本地知识库**：添加一个或多个本机文件夹，Chat 会在提问时自动检索课件与资料，按需读取片段并标注来源；原始文件始终只读。
+![DSH Better Chat 界面演示](https://raw.githubusercontent.com/SamuelChung2010/dsh-better-chat/main/assets/dsh-better-chat-readme.gif)
 
 ## 快速开始
 
-```sh
-# 从 npm 安装（推荐）
-dsh plugin add @samuelchung2010/dsh-better-chat
+需要 Windows 或 macOS 桌面端的 **DeepSeek Harness `>=0.3.0-rc.1`**，以及已登录的 DeepSeek 账号或可用的 API Key。
 
-# 或从 GitHub 安装 main 分支最新代码
+```sh
+dsh plugin add @samuelchung2010/dsh-better-chat
+```
+
+安装后重启 DSH 或重载插件，在空白页顶部选择 **Chat**。浏览器端如有提示，刷新页面即可。在 **Chat 设置 → 认证** 选择登录方式。
+
+**从 DSHift 升级？** 先移除旧插件 `@samuelchung2010/dshift`，再安装新包；原有聊天、记忆与知识库仍保存在同一数据目录。
+
+<details>
+<summary>其他安装方式</summary>
+
+从 GitHub 安装 `main` 分支上的最新代码：
+
+```sh
 dsh plugin add github:SamuelChung2010/dsh-better-chat
 ```
 
-**前置条件**
+也可以在 DSH 的 **Plugins** 页面选择本仓库目录，或安装 [GitHub Releases](https://github.com/SamuelChung2010/dsh-better-chat/releases) 中的 `.tgz`。使用 `.zip` 时，请先解压，再从目录安装。
 
-- DeepSeek Harness `>=0.3.0-rc.1`
-- 已登录的 DeepSeek 账号，或可用的 DeepSeek API Key
-- Windows 或 macOS 桌面端
-
-也可以在 DSH 的 **Plugins** 页面选择本仓库目录，或安装 [Releases](https://github.com/SamuelChung2010/dsh-better-chat/releases) 中的 `.tgz`。`.zip` 需要先解压再从目录安装。
-
-安装 Host 端后重启 DSH 或重载插件；浏览器端首次可能提示刷新。
-
-![DSH Better Chat 界面演示](https://raw.githubusercontent.com/SamuelChung2010/dsh-better-chat/main/assets/dsh-better-chat-readme.gif)
+</details>
 
 ## 核心特色
 
@@ -44,33 +43,13 @@ dsh plugin add github:SamuelChung2010/dsh-better-chat
 
 使用顶部的 `Chat | Agent` 切换器，可以在同一窗口内切换两套独立界面。Chat 有自己的会话、搜索、草稿与输入框，Agent 有自己的会话和工作区。切换时会保留未发送的内容。切换器仅在空白页显示。进入已有会话或发送第一条消息后，只有切换器会自动隐藏，返回空白页时会重新显示。
 
-### 语音输入
-
-在 Chat 输入框右侧点击麦克风开始录音，再次点击停止。录音在浏览器内转为 16 kHz 单声道 PCM16 WAV，经 DSH Host 代理调用 DeepSeek `/v1/tools/asr` 转写；结果插入当前草稿的光标处，不覆盖已有文字，也不会自动发送。
-
-- 录音时显示计时、当前麦克风与实时电平；可随时取消，切换会话或模式会中止任务并释放麦克风。
-- 单次最长 120 秒、最大 8 MiB，非流式识别。
-- 在 **设置 → 语音输入** 中可检测并选择麦克风；录音结束会先做本地静音检测，选错设备或麦克风静音时直接提示。
-- 语音识别只使用 DeepSeek API Key（`DEEPSEEK_CHAT_API_KEY` 或 `DEEPSEEK_API_KEY`），不接受 DSH 账号登录令牌。
-
-### 朗读回复
-
-每个已完成的回答下方都有「朗读」按钮：点击后把这条回答交给 DeepSeek 云端语音合成，返回的音频在浏览器内播放，再次点击即可停止。朗读按字符计费，单条回复最多朗读 6000 个字符，更长的部分会提示只读了前一段。
-
-- 使用与 Chat 相同的认证：DeepSeek 账号登录或 API Key 均可。
-- 开始新的朗读或切换会话时，上一条会自动停止。
-
 ### Chat → Agent 任务交接
 
 在 Chat 里讨论完需求，点击「交给 Agent」。DSH Better Chat 会把对话整理成可编辑的任务说明，选择或新建 Harness 工作区后创建真实 Agent 会话，并把说明作为首条提示提交。不需要手工复制上下文。
 
-### 文档编辑
-
-在 Chat 输入框开启「文档编辑」，即可创建或修改 Word、Excel 和 PowerPoint 文件，也能生成 PDF。任务运行时可以查看进度、追加要求。完成后可在聊天里打开或下载文件，也可以预览受支持的格式。
-
 ### 本地知识库
 
-在输入框的「＋」菜单中选择 **知识库**，用原生文件夹选择器添加本机目录，例如 `C:\Users\Zhong\iCloudDrive\学习\高二`。之后在这个会话里提问，Chat 会自动在已启用的文件夹中匹配相关文件，读取必要片段并结合原始资料回答，不需要每次手动上传。
+在输入框的「＋」菜单中选择 **知识库**，用原生文件夹选择器添加本机目录，例如 `C:\Users\你的用户名\Documents\课程资料`。之后在这个会话里提问，Chat 会自动在已启用的文件夹中匹配相关文件，读取必要片段并结合原始资料回答，不需要每次手动上传。
 
 - 支持多个知识库，按会话单独启用；输入框会显示当前会话的知识库标签，切换会话互不影响。
 - 优先读取 PDF、PPTX、DOCX、TXT、MD；回答会标注来源文件名，PDF 标注页码，PPTX 标注幻灯片编号。
@@ -78,13 +57,33 @@ dsh plugin add github:SamuelChung2010/dsh-better-chat
 - 知识库文件夹以只读方式访问：Host 端校验真实路径、拒绝路径穿越和符号链接/目录链接逃逸，扫描和读取都不会写入、修改、删除或移动原始文件。
 - 没有找到相关内容时会明确告诉用户，不会假装读过课件。
 
+### DeepSeek 聊天记录导入
+
+读取 DeepSeek App / 网页版导出的官方 ZIP，在本机解析、预览并选择会话导入。标题、时间、思考过程、搜索来源、分支版本、可恢复图片都会保留；重复导入自动去重，导入的会话可以继续聊天或交给 Agent。
+
 ### 长期记忆与跨平台迁移
 
 跨会话记忆与聊天记录分开保存在本机。长期记忆默认开启，**自动提取默认关闭**，可在 **Chat 设置 → 长期记忆** 中按需开启自动提取。支持按问题相关度注入记忆、Memory Summary、Ask or Update，以及从 ChatGPT / Claude / Gemini 导入已有记忆。关闭长期记忆总开关后，检索、注入和自动提取全部停止。
 
-### DeepSeek 聊天记录导入
+### 文档编辑
 
-读取 DeepSeek App / 网页版导出的官方 ZIP，在本机解析、预览并选择会话导入。标题、时间、思考过程、搜索来源、分支版本、可恢复图片都会保留；重复导入自动去重，导入的会话可以继续聊天或交给 Agent。
+在 Chat 输入框开启「文档编辑」，即可创建或修改 Word、Excel 和 PowerPoint 文件，也能生成 PDF。任务运行时可以查看进度、追加要求。完成后可在聊天里打开或下载文件，也可以预览受支持的格式。
+
+### 语音输入
+
+在 Chat 输入框右侧点击麦克风开始录音，再次点击停止。录音在浏览器内转为 16 kHz 单声道 PCM16 WAV 后交给语音服务转写；结果插入当前草稿的光标处，不覆盖已有文字，也不会自动发送。
+
+- 录音时显示计时、当前麦克风与实时电平；可随时取消，切换会话或模式会中止任务并释放麦克风。
+- 单次最长 120 秒、最大 8 MiB，非流式识别。
+- 在 **设置 → 语音输入** 中可检测并选择麦克风；录音结束会先做本地静音检测，选错设备或麦克风静音时直接提示。
+- 语音输入优先使用 DeepSeek API Key；未配置 Key 时，如果启用了 DSH 官方语音输入（实验性插件），则使用该服务识别。两者都不可用时会提示配置 API Key。
+
+### 朗读回复
+
+每个已完成的回答下方都有「朗读」按钮：点击后把这条回答交给 DeepSeek 云端语音合成，返回的音频在浏览器内播放，再次点击即可停止。朗读按字符计费，单条回复最多朗读 6000 个字符，更长的部分会提示只读了前一段。
+
+- 使用与 Chat 相同的认证：DeepSeek 账号登录或 API Key 均可。
+- 开始新的朗读或切换会话时，上一条会自动停止。
 
 ## 其他功能
 
@@ -96,7 +95,38 @@ dsh plugin add github:SamuelChung2010/dsh-better-chat
 - **本地化界面**：中英文、明暗主题、响应式布局，以及 macOS / Windows 原生风格适配。
 - **零额外 npm 运行时依赖**，复用 Harness 提供的运行环境。
 
+## 使用与认证
+
+安装后，空白页顶部会出现 `Chat | Agent`。首次使用 Chat 需要完成认证：在 **Chat 设置 → 认证** 中可切换 DSH 账号或 API Key。默认按以下顺序取用：
+
+1. Chat 设置中保存的 API Key（`DEEPSEEK_CHAT_API_KEY`）
+2. DSH 凭证库 / 环境变量中的 `DEEPSEEK_API_KEY`
+3. 已登录的 DeepSeek 账号令牌
+
+API Key 只在 DSH Host 进程中使用，不会发送到浏览器。输入框默认 Enter 发送、Shift + Enter 换行，可在设置中改为 Ctrl + Enter 发送；中文/日文输入法组合文字时 Enter 只确认候选，不会误发。语音输入的认证方式另见[配置说明](docs/configuration.md#认证)。
+
+更多操作见 [用户指南](docs/user-guide.md)，认证与配置细节见 [配置说明](docs/configuration.md)。
+
+## 隐私、兼容性与限制
+
+- 聊天历史、长期记忆、导入暂存与图片都保存在本机 `$DSH_HOME/deepseek-chat/`；知识库配置保存在同目录的 `knowledge.json`，知识库原始文件保持原位。导入 ZIP 不上传。聊天、联网搜索、文件解析和记忆提取会按需调用 DeepSeek API，可能产生用量费用。
+- 知识库检索与文本提取在本机完成；只有命中的必要片段会作为当前提问的上下文发送给当前模型，界面会在回答下方列出实际使用的文件。
+- 使用 API Key 时，语音输入会把当次录音发送给 DeepSeek ASR 接口；走回退路径时，录音交给 DSH 官方语音输入服务；录音只在浏览器内存中处理，不写入磁盘，也不会保存到聊天历史。
+- DSH Better Chat 不是 DeepSeek 官方产品。当前在 DSH `0.3.0-rc.1` 上验证，Windows 与 macOS 桌面界面已实机核对。Web 端已完成部分性能测试，完整兼容性仍待验证。
+- 数学公式是面向聊天的 LaTeX 子集；Mermaid 支持流程图、时序图、饼图和基础类图；更复杂的语法会回退为源码而不是报错。
+- 生成过程中需要先停止回答，才能切换会话或编辑消息；`deepseek-v4-pro` 不支持图片理解。
+- 语音输入为单次非流式识别，最长 120 秒 / 8 MiB；可用麦克风取决于操作系统是否识别该设备。
+- 知识库第一版使用轻量级文件名与正文匹配，不包含 Embedding 或向量 RAG；扫描版 PDF（没有文本层）只能报告无法读取，不能 OCR。
+- 长会话首次挂载（500 条密集内容）仍约 3 秒，这是一次性成本，不在输入路径。
+
+完整限制、平台差异与测试边界见 [已知限制](docs/limitations.md)。
+
 ## Beta 4 长会话性能
+
+在 500 条密集 Markdown 消息的合成会话中，输入延迟 P95 从 118.3 ms 降至 14.5 ms。
+
+<details>
+<summary>测试环境与完整结果</summary>
 
 Beta 4 重做了客户端订阅与渲染隔离：输入草稿不再触发历史消息、Markdown 或侧栏重渲染；流式输出只更新当前生成的消息。在 Windows 11、Intel Core Ultra 5 228V / 31.5 GB、Chrome 158 headless、真实 DSH Web UI、**合成会话** 下测得：
 
@@ -108,31 +138,7 @@ Beta 4 重做了客户端订阅与渲染隔离：输入草稿不再触发历史�
 
 普通输入时，历史消息、Markdown 和 `renderBlocks` 的重渲染次数均为 **0**。P95 指输入事件到绘制后任务的延迟；以上为本机合成数据，不代表所有用户或 macOS / Electron 的实际体验。完整方法、原始数据与剩余瓶颈见 [性能报告](docs/perf/long-chat-performance.md)。
 
-## 使用与认证
-
-安装后，空白页顶部会出现 `Chat | Agent`。首次使用 Chat 需要完成认证：在 **Chat 设置 → 认证** 中选择 DSH 账号或 API Key。默认按以下顺序取用：
-
-1. Chat 设置中保存的 API Key（`DEEPSEEK_CHAT_API_KEY`）
-2. DSH 凭证库 / 环境变量中的 `DEEPSEEK_API_KEY`
-3. 已登录的 DeepSeek 账号令牌
-
-API Key 只在 DSH Host 进程中使用，不会发送到浏览器。输入框默认 Enter 发送、Shift + Enter 换行，可在设置中改为 Ctrl + Enter 发送；中文/日文输入法组合文字时 Enter 只确认候选，不会误发。语音输入是例外：它只使用 API Key，不使用账号登录令牌。
-
-更多操作见 [用户指南](docs/user-guide.md)，认证与配置细节见 [配置说明](docs/configuration.md)。
-
-## 隐私、兼容性与限制
-
-- 聊天历史、长期记忆、导入暂存与图片都保存在本机 `$DSH_HOME/deepseek-chat/`；知识库配置保存在同目录的 `knowledge.json`，知识库原始文件保持原位。导入 ZIP 不上传。聊天、联网搜索、文件解析和记忆提取会按需调用 DeepSeek API，可能产生用量费用。
-- 知识库检索与文本提取在本机完成；只有命中的必要片段会作为当前提问的上下文发送给当前模型，界面会在回答下方列出实际使用的文件。
-- 语音输入会把当次录音发送给 DeepSeek ASR 接口；录音只在浏览器内存中处理，不写入磁盘，也不会保存到聊天历史。
-- DSH Better Chat 不是 DeepSeek 官方产品。当前在 DSH `0.3.0-rc.1` 上验证，Windows 与 macOS 桌面界面已实机核对。Web 端已完成部分性能测试，完整兼容性仍待验证。
-- 数学公式是面向聊天的 LaTeX 子集；Mermaid 支持流程图、时序图、饼图和基础类图；更复杂的语法会回退为源码而不是报错。
-- 生成过程中需要先停止回答，才能切换会话或编辑消息；`deepseek-v4-pro` 不支持图片理解。
-- 语音输入为单次非流式识别，最长 120 秒 / 8 MiB；需要 API Key，且可用麦克风取决于操作系统是否枚举该设备。
-- 知识库第一版使用轻量级文件名与正文匹配，不包含 Embedding 或向量 RAG；扫描版 PDF（没有文本层）只能报告无法读取，不能 OCR。
-- 长会话首次挂载（500 条密集内容）仍约 3 秒，这是一次性成本，不在输入路径。
-
-完整限制、平台差异与测试边界见 [已知限制](docs/limitations.md)。
+</details>
 
 ## 文档
 
