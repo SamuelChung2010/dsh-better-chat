@@ -84,6 +84,60 @@ test('honors explicit auth modes and reports auth state', async () => {
   assert.equal(snapshot.canStoreKey, true)
 })
 
+test('authorizes through ctx.deepseekAuth and keeps the Chat key first', async () => {
+  const calls = []
+  const ctx = {
+    get(name) {
+      if (name !== 'deepseekAuth') return undefined
+      return {
+        async authorize(request) {
+          calls.push(request)
+          return {
+            kind: 'api-key',
+            endpoint: 'https://api.deepseek.com/anthropic/v1/messages',
+            headers: { 'x-api-key': 'sk-service' },
+            reference: 'DEEPSEEK_CHAT_API_KEY',
+          }
+        },
+      }
+    },
+  }
+  const auth = await resolveAuth(ctx, settings())
+  assert.equal(auth.source, 'chat-key')
+  assert.deepEqual(auth.headers, { 'x-api-key': 'sk-service' })
+  assert.equal(auth.url, 'https://api.deepseek.com/anthropic/v1/messages')
+  const request = calls[0]
+  assert.equal(request.destination.url, 'https://api.deepseek.com/anthropic/v1/messages')
+  assert.deepEqual(request.apiKeyHeaders, ['x-api-key'])
+  assert.equal(request.connections['api-key'].reference, 'DEEPSEEK_CHAT_API_KEY')
+  assert.equal(request.connections['api-key'].baseURL, 'https://api.deepseek.com')
+})
+
+test('deepseekAuth account billing is used for the account auth mode', async () => {
+  const calls = []
+  const ctx = {
+    get(name) {
+      if (name !== 'deepseekAuth') return undefined
+      return {
+        async authorize(request) {
+          calls.push(request)
+          return {
+            kind: 'account',
+            endpoint: 'https://api.deepseek.com/anthropic/v1/messages',
+            headers: { 'x-dsh-auth-token': 'tok' },
+          }
+        },
+      }
+    },
+  }
+  const auth = await resolveAuth(ctx, settings({ authMode: 'account' }))
+  assert.equal(auth.source, 'account')
+  assert.deepEqual(auth.headers, { 'x-dsh-auth-token': 'tok' })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].billing, 'account')
+  assert.deepEqual(calls[0].accepts, ['account'])
+})
+
 test('parses SSE split across chunks and sends the Files beta header', async () => {
   const encoder = new TextEncoder()
   const chunks = [
