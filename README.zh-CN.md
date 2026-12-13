@@ -8,7 +8,7 @@
 
 **从对话到行动，都在 DeepSeek Harness 内完成。**
 
-DSH Better Chat 为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）加入原生 **DeepSeek Chat 模式**，与 Agent 模式并列。你可以导入 DeepSeek 聊天记录、跨平台迁移长期记忆，并把讨论直接交给 Agent 执行。从 v0.4.0 起，Chat 还支持 **语音输入**；v1.0.0 增加 **本地只读知识库**，这是 DSH Better Chat 的首个正式版。
+DSH Better Chat 为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）加入原生 **DeepSeek Chat 模式**，与 Agent 模式并列。你可以导入 DeepSeek 聊天记录、跨平台迁移长期记忆，并把讨论直接交给 Agent 执行。从 v0.4.0 起，Chat 还支持 **语音输入**；v1.0.0 增加 **本地只读知识库**，这是 DSH Better Chat 的首个正式版；v1.2.0 起适配 DSH 0.3.0，并为每个回答加入 **朗读**。
 
 > **v1.1.0 — 更名**：DSHift 更名为 **DSH Better Chat**，npm 包名同步改为 `@samuelchung2010/dsh-better-chat`；数据目录与已有聊天、记忆、知识库数据保持不变。
 
@@ -50,6 +50,13 @@ dsh plugin add github:SamuelChung2010/dsh-better-chat
 - 单次最长 120 秒、最大 8 MiB，非流式识别。
 - 在 **设置 → 语音输入** 中可检测并选择麦克风；录音结束会先做本地静音检测，选错设备或麦克风静音时直接提示。
 - 语音识别只使用 DeepSeek API Key（`DEEPSEEK_CHAT_API_KEY` 或 `DEEPSEEK_API_KEY`），不接受 DSH 账号登录令牌。
+
+### 朗读回复
+
+每个已完成的回答下方都有「朗读」按钮：点击后把这条回答交给 DeepSeek 云端语音合成，返回的音频在浏览器内播放，再次点击即可停止。朗读按字符计费，单条回复最多朗读 6000 个字符，更长的部分会提示只读了前一段。
+
+- 使用与 Chat 相同的认证：DeepSeek 账号登录或 API Key 均可。
+- 开始新的朗读或切换会话时，上一条会自动停止。
 
 ### Chat → Agent 任务交接
 

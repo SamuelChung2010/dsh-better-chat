@@ -50,6 +50,7 @@ test('host entry registers owner-only routes and disposes them', async () => {
     '/api/deepseek-chat/import/cancel',
     '/api/deepseek-chat/import/discard',
     '/api/deepseek-chat/import/media',
+    '/api/deepseek-chat/tts',
   ])
   await cleanups[0]()
 })

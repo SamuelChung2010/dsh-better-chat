@@ -8,7 +8,7 @@
 
 **Go from conversation to action inside DeepSeek Harness.**
 
-DSH Better Chat adds a native **DeepSeek Chat mode** alongside Agent mode in [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). Import DeepSeek chat history, bring long-term memory over from other platforms, and hand conversations off to Agent as tasks. Since v0.4.0, Chat also supports **voice input**; v1.0.0 adds **local read-only knowledge bases** and marks the first stable release.
+DSH Better Chat adds a native **DeepSeek Chat mode** alongside Agent mode in [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). Import DeepSeek chat history, bring long-term memory over from other platforms, and hand conversations off to Agent as tasks. Since v0.4.0, Chat also supports **voice input**; v1.0.0 adds **local read-only knowledge bases** and marks the first stable release; v1.2.0 targets DSH 0.3.0 and adds **read aloud** for every reply.
 
 > **v1.1.0 — Renamed**: DSHift is now **DSH Better Chat**. The npm package is `@samuelchung2010/dsh-better-chat`; data directories and existing chats, memories, and knowledge bases are unchanged.
 
@@ -50,6 +50,13 @@ Click the microphone to the right of the Chat composer to start recording, and c
 - One recording can be up to 120 seconds / 8 MiB. Recognition is non-streaming.
 - **Settings → Voice input** lists and selects microphones. A local silence check runs after recording, so a wrong or muted device is reported before upload.
 - Speech recognition uses a DeepSeek API key only (`DEEPSEEK_CHAT_API_KEY` or `DEEPSEEK_API_KEY`); the DSH account sign-in token is not accepted.
+
+### Read aloud
+
+Every finished reply has a **Read aloud** button: it hands that reply to DeepSeek cloud speech synthesis and plays the returned audio in the browser, and a second click stops it. Reading is billed per character; one reply reads up to 6,000 characters, and longer replies say that only the first part was read.
+
+- It uses the same authentication as Chat: either the DeepSeek account sign-in or an API key.
+- Starting another reading or switching conversations stops the previous one.
 
 ### Chat → Agent handoff
 
