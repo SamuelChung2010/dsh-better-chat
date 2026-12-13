@@ -14,7 +14,7 @@ Chat 模式不会把 API Key 写进代码、`state.json` 或浏览器存储。�
 
 DSH 0.3.0 起，模型与文件请求优先通过 `ctx.deepseekAuth` 授权：Chat 把目标地址、部署来源与 `x-api-key` 头交给该服务，由它按当前路由选择账号或 API Key，并把凭据绑定到对应部署。没有该服务的旧版 DSH 会走上面的本地解析顺序；两条路径的优先级一致。
 
-语音输入是例外：DeepSeek 语音识别接口只接受 Bearer API Key，因此它始终读取上面的第 1、2 项，不使用 DSH 账号令牌。未配置 API Key 时麦克风会提示先到 Chat 设置中填写。
+语音输入优先使用上面的第 1、2 项：配置了 API Key 时，录音直接发送到 DeepSeek 语音识别接口（Bearer API Key）。没有 API Key 时，如果当前 DSH 组成启用了官方语音输入（`ctx.speechToText`，即实验性 voice-input bundle），录音会交给该服务识别，因此可以使用 DSH 账号登录或已准备好的本地模型；该 bundle 默认未启用。两者都不可用时，麦克风会提示需要 API Key。
 
 DSH Better Chat 请求的是 Anthropic 兼容 Messages API（默认 `https://api.deepseek.com/anthropic/v1`），不是 OpenAI 兼容端点。模型、搜索、思考、文件解析都使用 DeepSeek 服务端能力，可能产生对应费用。
 
