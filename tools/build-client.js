@@ -21,6 +21,7 @@ const parts = [
   '55-dialogs.js',
   '58-memory.js',
   '60-style.js',
+  '68-documents-activity.js',
   '70-main.js',
 ]
 const body = parts.map((name) => {

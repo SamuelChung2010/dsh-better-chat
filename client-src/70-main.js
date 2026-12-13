@@ -31,6 +31,9 @@ function apply(ctx) {
     // arrow.
     priority: -1,
   }, AgentBrandName))
+  // Chat document tasks in the Session panel, against their Documents Agent
+  // Session. Optional: the panel service may be absent from a composition.
+  registerDocumentsActivity(ctx)
   if (chatStore.state.open) void ensureBoot()
 }
 
@@ -47,6 +50,7 @@ if (typeof globalThis.__DSC_TEST_HOOK__ === 'function') {
     currentMode,
     isModeSwitchLocked,
     installUploadDiagnostics,
+    documentsActivityItems,
     ChatRoot,
     ModeSwitch,
     ModeMenu,

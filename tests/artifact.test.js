@@ -192,6 +192,11 @@ test('a document task creates a Session, follows it and reports files', async ()
     assert.equal(workspace().path, shared)
     const meta = JSON.parse(await fs.readFile(path.join(taskRoot, 'meta.json'), 'utf8'))
     assert.equal(meta.workspace, 'ws-1')
+    // The Session panel facts are stored beside the workspace.
+    assert.equal(meta.sessionId, 'session-1')
+    assert.equal(meta.conversationId, 'conversation-1')
+    assert.equal(meta.title, '季度报告')
+    assert.equal(meta.status, 'done')
 
     // A second turn reuses the same Session and the same task folder.
     let reused = null
