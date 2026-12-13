@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@samuelchung2010/dshift',
+  id: '@samuelchung2010/dsh-better-chat',
   factory(require) {
     const React = require('react')
     const h = React.createElement

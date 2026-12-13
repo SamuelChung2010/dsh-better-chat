@@ -1,4 +1,4 @@
-# DSHift
+# DSH Better Chat
 
 [![Release](https://img.shields.io/github/v/release/SamuelChung2010/dsh-better-chat?include_prereleases&label=release)](https://github.com/SamuelChung2010/dsh-better-chat/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -8,7 +8,9 @@
 
 **从对话到行动，都在 DeepSeek Harness 内完成。**
 
-DSHift 为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）加入原生 **DeepSeek Chat 模式**，与 Agent 模式并列。你可以导入 DeepSeek 聊天记录、跨平台迁移长期记忆，并把讨论直接交给 Agent 执行。从 v0.4.0 起，Chat 还支持 **语音输入**；v1.0.0 增加 **本地只读知识库**，这是 DSHift 的首个正式版。
+DSH Better Chat 为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）加入原生 **DeepSeek Chat 模式**，与 Agent 模式并列。你可以导入 DeepSeek 聊天记录、跨平台迁移长期记忆，并把讨论直接交给 Agent 执行。从 v0.4.0 起，Chat 还支持 **语音输入**；v1.0.0 增加 **本地只读知识库**，这是 DSH Better Chat 的首个正式版。
+
+> **v1.1.0 — 更名**：DSHift 更名为 **DSH Better Chat**，npm 包名同步改为 `@samuelchung2010/dsh-better-chat`；数据目录与已有聊天、记忆、知识库数据保持不变。
 
 > **v1.0.0 — 本地知识库**：添加一个或多个本机文件夹，Chat 会在提问时自动检索课件与资料，按需读取片段并标注来源；原始文件始终只读。
 
@@ -16,7 +18,7 @@ DSHift 为 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)�
 
 ```sh
 # 从 npm 安装（推荐）
-dsh plugin add @samuelchung2010/dshift
+dsh plugin add @samuelchung2010/dsh-better-chat
 
 # 或从 GitHub 安装 main 分支最新代码
 dsh plugin add github:SamuelChung2010/dsh-better-chat
@@ -32,7 +34,7 @@ dsh plugin add github:SamuelChung2010/dsh-better-chat
 
 安装 Host 端后重启 DSH 或重载插件；浏览器端首次可能提示刷新。
 
-![DSHift 界面演示](https://raw.githubusercontent.com/SamuelChung2010/dsh-better-chat/main/assets/dshift-readme.gif)
+![DSH Better Chat 界面演示](https://raw.githubusercontent.com/SamuelChung2010/dsh-better-chat/main/assets/dsh-better-chat-readme.gif)
 
 ## 核心特色
 
@@ -51,7 +53,7 @@ dsh plugin add github:SamuelChung2010/dsh-better-chat
 
 ### Chat → Agent 任务交接
 
-在 Chat 里讨论完需求，点击「交给 Agent」。DSHift 会把对话整理成可编辑的任务说明，选择或新建 Harness 工作区后创建真实 Agent 会话，并把说明作为首条提示提交。不需要手工复制上下文。
+在 Chat 里讨论完需求，点击「交给 Agent」。DSH Better Chat 会把对话整理成可编辑的任务说明，选择或新建 Harness 工作区后创建真实 Agent 会话，并把说明作为首条提示提交。不需要手工复制上下文。
 
 ### 文档编辑
 
@@ -114,7 +116,7 @@ API Key 只在 DSH Host 进程中使用，不会发送到浏览器。输入框�
 - 聊天历史、长期记忆、导入暂存与图片都保存在本机 `$DSH_HOME/deepseek-chat/`；知识库配置保存在同目录的 `knowledge.json`，知识库原始文件保持原位。导入 ZIP 不上传。聊天、联网搜索、文件解析和记忆提取会按需调用 DeepSeek API，可能产生用量费用。
 - 知识库检索与文本提取在本机完成；只有命中的必要片段会作为当前提问的上下文发送给当前模型，界面会在回答下方列出实际使用的文件。
 - 语音输入会把当次录音发送给 DeepSeek ASR 接口；录音只在浏览器内存中处理，不写入磁盘，也不会保存到聊天历史。
-- DSHift 不是 DeepSeek 官方产品。当前在 DSH `0.2.2-rc.5` 上验证，Windows 与 macOS 桌面界面已实机核对。Web 端已完成部分性能测试，完整兼容性仍待验证。
+- DSH Better Chat 不是 DeepSeek 官方产品。当前在 DSH `0.2.2-rc.5` 上验证，Windows 与 macOS 桌面界面已实机核对。Web 端已完成部分性能测试，完整兼容性仍待验证。
 - 数学公式是面向聊天的 LaTeX 子集；Mermaid 支持流程图、时序图、饼图和基础类图；更复杂的语法会回退为源码而不是报错。
 - 生成过程中需要先停止回答，才能切换会话或编辑消息；`deepseek-v4-pro` 不支持图片理解。
 - 语音输入为单次非流式识别，最长 120 秒 / 8 MiB；需要 API Key，且可用麦克风取决于操作系统是否枚举该设备。
@@ -142,4 +144,4 @@ API Key 只在 DSH Host 进程中使用，不会发送到浏览器。输入框�
 - 参与开发：[开发指南](docs/development.md)；提交前请运行测试与检查，不要提交真实聊天记录或敏感数据。
 - 发布包与校验信息：[GitHub Releases](https://github.com/SamuelChung2010/dsh-better-chat/releases)
 
-DSHift 采用 **MIT** 许可证，详见 [LICENSE](LICENSE)。
+DSH Better Chat 采用 **MIT** 许可证，详见 [LICENSE](LICENSE)。

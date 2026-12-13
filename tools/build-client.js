@@ -31,7 +31,7 @@ const body = parts.map((name) => {
 }).join('\n\n')
 
 const output = `window.__ModuleLoader__.load({
-  id: '@samuelchung2010/dshift',
+  id: '@samuelchung2010/dsh-better-chat',
   factory(require) {
     const React = require('react')
     const h = React.createElement

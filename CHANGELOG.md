@@ -1,6 +1,24 @@
 # Changelog
 
-DSHift 的版本变更记录。每个版本都对应一个 GitHub Release，安装包、校验和与验证记录见链接。
+DSH Better Chat 的版本变更记录。每个版本都对应一个 GitHub Release，安装包、校验和与验证记录见链接。
+
+## v1.1.0 — 2026-12-13
+
+[GitHub Release](https://github.com/SamuelChung2010/dsh-better-chat/releases/tag/v1.1.0)
+
+插件更名为 **DSH Better Chat**（原 DSHift）。
+
+### 变更
+
+- npm 包名由 `@samuelchung2010/dshift` 改为 `@samuelchung2010/dsh-better-chat`，插件模块 id 同步更新；README、文档、预设文案与插件标题统一使用新名称。
+- 插件实例 id `deepseek-chat-mode`、数据目录 `$DSH_HOME/deepseek-chat/`、HTTP 路由与已有聊天、记忆、知识库数据保持不变，无需迁移。
+- 旧包 `@samuelchung2010/dshift` 停留在 v1.0.0；从旧包升级需先移除旧插件，再安装新包。
+
+### 升级说明
+
+- 从 npm 升级：先移除旧插件，再执行 `dsh plugin add @samuelchung2010/dsh-better-chat`。
+- 从 GitHub 安装：`dsh plugin add github:SamuelChung2010/dsh-better-chat`。
+- 升级后重启 DSH 或重载插件，浏览器端刷新一次；聊天历史、长期记忆、导入记录与知识库配置不受影响。
 
 ## v1.0.0 — 2026-12-12
 

@@ -1,6 +1,6 @@
 # 已知限制
 
-DSHift 已发布 v1.0.0 正式版。本文列出兼容性、功能边界、性能测试范围和数据限制；安装与使用见 [README](../README.md) 和 [用户指南](user-guide.md)。
+DSH Better Chat 已发布 v1.1.0 正式版。本文列出兼容性、功能边界、性能测试范围和数据限制；安装与使用见 [README](../README.md) 和 [用户指南](user-guide.md)。
 
 ## 兼容性与平台
 
@@ -8,7 +8,7 @@ DSHift 已发布 v1.0.0 正式版。本文列出兼容性、功能边界、性�
 - **Web 端尚未验证**；浏览器首次加载或插件更新后可能提示刷新。
 - 性能基准只在 Windows 11 + Chrome 158 headless 上完成；macOS、Electron 桌面窗口内的绝对延迟未单独测量。
 - 本插件不是 DeepSeek 官方产品，也不代表 DeepSeek 的官方推荐或支持。
-- npm 包名为 `@samuelchung2010/dshift`；数据目录保持 `$DSH_HOME/deepseek-chat/`，与包名无关，已有历史不受影响。
+- npm 包名为 `@samuelchung2010/dsh-better-chat`；数据目录保持 `$DSH_HOME/deepseek-chat/`，与包名无关，已有历史不受影响。
 
 ## 功能边界
 
@@ -63,7 +63,7 @@ DSHift 已发布 v1.0.0 正式版。本文列出兼容性、功能边界、性�
 ## 数据、隐私与费用
 
 - 聊天历史、长期记忆、导入暂存与图片保存在本机 `$DSH_HOME/deepseek-chat/`；导入 ZIP 不上传。
-- 知识库配置保存在同目录的 `knowledge.json`；检索与解析在本机完成，只有命中片段会随提问发送给当前模型。原始文件始终只读，DSHift 不提供写入任何知识库文件的能力。
+- 知识库配置保存在同目录的 `knowledge.json`；检索与解析在本机完成，只有命中片段会随提问发送给当前模型。原始文件始终只读，DSH Better Chat 不提供写入任何知识库文件的能力。
 - 聊天、联网搜索、文件解析、标题生成和记忆提取会按需调用 DeepSeek API，可能产生用量费用；联网/解析是否可用取决于账号/API Key 与模型的服务端能力。
 - 删除会话只删除本地记录和该会话的模型偏好，不删除 DeepSeek 侧已上传的文件。
 - 上传文件由 DeepSeek Files API 托管；插件只保存 `file_id` 和展示元数据。

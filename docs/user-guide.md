@@ -1,4 +1,4 @@
-# DSHift 用户指南
+# DSH Better Chat 用户指南
 
 本文覆盖 Chat 模式的日常使用：安装、切换、输入、附件、会话管理、Chat → Agent 交接、聊天记录导入和长期记忆。安装与认证的底层配置见 [配置说明](configuration.md)；完整功能边界见 [已知限制](limitations.md)。
 
@@ -18,7 +18,7 @@ dsh plugin add github:SamuelChung2010/dsh-better-chat
 
 应用顶部（Windows 标题栏 / macOS 顶栏）居中是共享的 **Chat | Agent** 分段控件：
 
-- **Chat**：DSHift 的对话界面，有独立历史、输入框和搜索。
+- **Chat**：DSH Better Chat 的对话界面，有独立历史、输入框和搜索。
 - **Agent**：Harness 原生 Agent 界面。
 
 两边的会话、工作区和未发送草稿分别保留，切换不会清空任何一侧。
@@ -103,7 +103,7 @@ dsh plugin add github:SamuelChung2010/dsh-better-chat
 
 ### 本地知识库
 
-知识库用于「每次都要上传同一批课件」的场景：把本机文件夹添加到 DSHift，之后直接提问，Chat 会自动检索并读取相关片段。
+知识库用于「每次都要上传同一批课件」的场景：把本机文件夹添加到 DSH Better Chat，之后直接提问，Chat 会自动检索并读取相关片段。
 
 1. 点击输入框左下 **＋ → 知识库**。
 2. 点击 **添加文件夹…**，在系统原生目录选择器中选择文件夹（例如 `C:\Users\Zhong\iCloudDrive\学习\高二`）。名称默认取文件夹名，可用铅笔按钮重命名。

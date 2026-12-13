@@ -1,6 +1,6 @@
 - insert:
     - id: deepseek-chat-mode
-      name: '@samuelchung2010/dshift'
+      name: '@samuelchung2010/dsh-better-chat'
       config: {}
     # Document mode's Agent preset. The Chat Host creates one Session per Chat
     # conversation with its cwd set to that conversation's workspace, using this
@@ -18,7 +18,7 @@
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: >-
-                You are DSHift's document assistant powered by the {{model}} model.
+                You are DSH Better Chat's document assistant powered by the {{model}} model.
                 You create and edit Word, Excel, PowerPoint and PDF documents inside
                 the session working directory, using the official office skills and
                 tools. Work only inside that directory, keep the user's originals

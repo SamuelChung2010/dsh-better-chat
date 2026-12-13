@@ -1,6 +1,6 @@
 # 配置、认证与数据
 
-本文说明 DSHift 的认证顺序、Host 配置项、数据文件与模型偏好。日常操作见 [用户指南](user-guide.md)。
+本文说明 DSH Better Chat 的认证顺序、Host 配置项、数据文件与模型偏好。日常操作见 [用户指南](user-guide.md)。
 
 ## 认证
 
@@ -14,7 +14,7 @@ Chat 模式不会把 API Key 写进代码、`state.json` 或浏览器存储。�
 
 语音输入是例外：DeepSeek 语音识别接口只接受 Bearer API Key，因此它始终读取上面的第 1、2 项，不使用 DSH 账号令牌。未配置 API Key 时麦克风会提示先到 Chat 设置中填写。
 
-DSHift 请求的是 Anthropic 兼容 Messages API（默认 `https://api.deepseek.com/anthropic/v1`），不是 OpenAI 兼容端点。模型、搜索、思考、文件解析都使用 DeepSeek 服务端能力，可能产生对应费用。
+DSH Better Chat 请求的是 Anthropic 兼容 Messages API（默认 `https://api.deepseek.com/anthropic/v1`），不是 OpenAI 兼容端点。模型、搜索、思考、文件解析都使用 DeepSeek 服务端能力，可能产生对应费用。
 
 ## Host 配置（可选）
 
@@ -106,7 +106,7 @@ Host 端配置改动需要重启 DSH 或重载插件后生效；浏览器端首�
 - 知识库检索与文本提取在本机完成；只有与当前问题匹配的少量片段会随请求发送给当前模型。整个知识库不会上传，原始文件不会被修改。
 - 对话、联网搜索、文件解析、标题生成和记忆提取会按需调用 DeepSeek API；开启自动记忆提取前会提示可能产生额外调用费用。
 - 密码、证件号、银行卡、精确住址、联系方式等敏感个人信息不会被自动保存；敏感信息检测与去重是启发式规则，不能替代用户自行检查。
-- DSHift 不是 DeepSeek 官方产品。
+- DSH Better Chat 不是 DeepSeek 官方产品。
 
 ## 相关文档
 

@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "DeepSeek Chat",
+    "title": "DSH Better Chat",
     "description": "在 Agent 模式旁增加一个原生 DeepSeek Chat 模式，通过共享的 Chat | Agent 分段控件切换。支持 DeepSeek 官方聊天记录 ZIP 导入、长期记忆（自动提取、跨会话检索、记忆概述、Ask or Update、从其他 AI 导入）、深度思考与推理等级、联网搜索与引用、链接阅读、文件与图片上传、本地只读知识库（按会话启用文件夹、自动检索并标注 PDF 页码或 PPT 幻灯片）、模型选择、本地持久化历史、文件夹、置顶与归档、历史搜索、消息编辑与回答版本，以及 Chat 到 Agent 的交接。导入后可选择性地从导入会话提取长期记忆；记忆保存在本机。聊天与知识库文件保存在本机，知识库以只读方式访问，只有命中片段会发送给模型。Chat 使用已登录的 DeepSeek 账号，或在 DSH 凭证库中保存的 DeepSeek API Key；Key 不会进入浏览器。联网搜索、文件解析与记忆提取会使用 DeepSeek 服务，可能产生用量费用。原有 Agent 模式与全部 DSH 功能保持不变。"
   }
 }

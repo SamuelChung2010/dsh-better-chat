@@ -1,4 +1,4 @@
-# DSHift
+# DSH Better Chat
 
 [![Release](https://img.shields.io/github/v/release/SamuelChung2010/dsh-better-chat?include_prereleases&label=release)](https://github.com/SamuelChung2010/dsh-better-chat/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -8,7 +8,9 @@
 
 **Go from conversation to action inside DeepSeek Harness.**
 
-DSHift adds a native **DeepSeek Chat mode** alongside Agent mode in [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). Import DeepSeek chat history, bring long-term memory over from other platforms, and hand conversations off to Agent as tasks. Since v0.4.0, Chat also supports **voice input**; v1.0.0 adds **local read-only knowledge bases** and marks the first stable release.
+DSH Better Chat adds a native **DeepSeek Chat mode** alongside Agent mode in [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). Import DeepSeek chat history, bring long-term memory over from other platforms, and hand conversations off to Agent as tasks. Since v0.4.0, Chat also supports **voice input**; v1.0.0 adds **local read-only knowledge bases** and marks the first stable release.
+
+> **v1.1.0 — Renamed**: DSHift is now **DSH Better Chat**. The npm package is `@samuelchung2010/dsh-better-chat`; data directories and existing chats, memories, and knowledge bases are unchanged.
 
 > **v1.0.0 — Knowledge Base**: add one or more local folders and Chat will find relevant courseware and notes for your question, read only the needed excerpts, and cite the source. The original files stay read-only.
 
@@ -16,7 +18,7 @@ DSHift adds a native **DeepSeek Chat mode** alongside Agent mode in [DeepSeek Ha
 
 ```sh
 # From npm (recommended)
-dsh plugin add @samuelchung2010/dshift
+dsh plugin add @samuelchung2010/dsh-better-chat
 
 # Or install the latest main branch from GitHub
 dsh plugin add github:SamuelChung2010/dsh-better-chat
@@ -32,7 +34,7 @@ You can also pick this repository directory from DSH **Plugins**, or install the
 
 Restart DSH or reload the plugin after installing the Host half; the browser side may ask for a refresh the first time.
 
-![DSHift interface demo](https://raw.githubusercontent.com/SamuelChung2010/dsh-better-chat/main/assets/dshift-readme.gif)
+![DSH Better Chat interface demo](https://raw.githubusercontent.com/SamuelChung2010/dsh-better-chat/main/assets/dsh-better-chat-readme.gif)
 
 ## Core features
 
@@ -51,7 +53,7 @@ Click the microphone to the right of the Chat composer to start recording, and c
 
 ### Chat → Agent handoff
 
-When the discussion is ready, click **Hand off to Agent**. DSHift turns it into an editable task brief, lets you pick or create a Harness workspace, then opens a real Agent session with that brief as the first prompt.
+When the discussion is ready, click **Hand off to Agent**. DSH Better Chat turns it into an editable task brief, lets you pick or create a Harness workspace, then opens a real Agent session with that brief as the first prompt.
 
 ### Document editing
 
@@ -69,7 +71,7 @@ Choose **Knowledge Base** from the composer's **+** menu and add a local folder 
 
 ### Long-term memory and migration
 
-Cross-conversation memory is stored locally, separately from chat history. Long-term memory is on by default, and **automatic extraction is off by default**. You can enable extraction in **Chat settings**. DSHift supports relevance-based memory injection, Memory Summary, Ask or Update, and imports from ChatGPT / Claude / Gemini. Turning off long-term memory stops retrieval, injection, and extraction.
+Cross-conversation memory is stored locally, separately from chat history. Long-term memory is on by default, and **automatic extraction is off by default**. You can enable extraction in **Chat settings**. DSH Better Chat supports relevance-based memory injection, Memory Summary, Ask or Update, and imports from ChatGPT / Claude / Gemini. Turning off long-term memory stops retrieval, injection, and extraction.
 
 ### DeepSeek chat import
 
@@ -83,7 +85,7 @@ Import an official DeepSeek App / web export ZIP locally. Titles, timestamps, th
 - **Conversation management**: folders, pinning, archive, history search, message editing, regeneration, answer versions, and continue-from-prefix.
 - **Markdown / LaTeX / Mermaid**: highlighted and copyable code, formulas including `\boxed{}`, Mermaid diagrams; unsupported syntax falls back to source with an explanation.
 - **Native-feeling interface**: English and Chinese, light and dark themes, responsive layout, and Windows / macOS styling.
-- **Zero additional npm runtime dependencies.** DSHift runs in the Harness environment.
+- **Zero additional npm runtime dependencies.** DSH Better Chat runs in the Harness environment.
 
 ## Beta 4 long-chat performance
 
@@ -114,7 +116,7 @@ See the [user guide](docs/user-guide.md) for everyday workflows and [configurati
 - Chat history, long-term memory, import staging, and imported images stay under `$DSH_HOME/deepseek-chat/`. Knowledge base configuration lives in `knowledge.json` in the same directory; the folders themselves stay where they are. Import ZIPs are never uploaded. Chat, web search, file parsing, and memory extraction call the DeepSeek API on demand and may incur usage costs.
 - Knowledge base search and text extraction run locally. Only the matching excerpts are added to the current request as context, and each answer lists the files that were actually used.
 - Voice input sends the current recording to the DeepSeek ASR endpoint. Audio is processed in browser memory only; it is not written to disk or saved in chat history.
-- DSHift is an independent plugin verified on DSH `0.2.2-rc.5`. The Windows and macOS desktop interfaces were checked on real devices. The Web UI has undergone limited performance testing. Full Web compatibility still needs verification.
+- DSH Better Chat is an independent plugin verified on DSH `0.2.2-rc.5`. The Windows and macOS desktop interfaces were checked on real devices. The Web UI has undergone limited performance testing. Full Web compatibility still needs verification.
 - Math support is a chat-focused LaTeX subset. Mermaid covers flowcharts, sequence diagrams, pie charts, and basic class diagrams; unsupported syntax falls back to source instead of failing.
 - Stop a running answer before switching conversations or editing messages. `deepseek-v4-pro` does not support image understanding.
 - Voice input is non-streaming, up to 120 seconds / 8 MiB. It requires an API key, and the available microphones depend on which input devices the operating system exposes.
@@ -142,4 +144,4 @@ See [limitations](docs/limitations.md) for the full list and platform/test bound
 - Contributing: see the [development guide](docs/development.md). Run the tests and checks before submitting, and never include real chat logs or secrets.
 - Packages and checksums: [GitHub Releases](https://github.com/SamuelChung2010/dsh-better-chat/releases)
 
-DSHift is released under the **MIT** license. See [LICENSE](LICENSE).
+DSH Better Chat is released under the **MIT** license. See [LICENSE](LICENSE).

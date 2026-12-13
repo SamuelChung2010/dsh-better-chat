@@ -1,10 +1,10 @@
-# DSHift 架构说明
+# DSH Better Chat 架构说明
 
 本文面向维护者，说明 Host / Client 的职责划分、状态与渲染模型、流式协议、导入与记忆管线。用户操作见 [用户指南](user-guide.md)，部署参数见 [配置说明](configuration.md)。
 
 ## 总览
 
-DSHift 是一个 DSH 插件包，npm 包名 `@samuelchung2010/dshift`，对外名称是 **DSHift**；数据目录仍为 `$DSH_HOME/deepseek-chat/`，与包名无关。
+DSH Better Chat 是一个 DSH 插件包，npm 包名 `@samuelchung2010/dsh-better-chat`，对外名称是 **DSH Better Chat**；数据目录仍为 `$DSH_HOME/deepseek-chat/`，与包名无关。
 
 ```text
 index.js                  Host 插件入口（apply / 路由注册 / 生命周期）
