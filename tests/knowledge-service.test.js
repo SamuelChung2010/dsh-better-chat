@@ -244,6 +244,9 @@ test('a course overview keeps numbered slides through the model request and save
   assert.equal(result.sources.length, 1)
   const system = requests.find(req => req.system?.includes('本地知识库资料')).system
   for (let i = 1; i <= 18; i++) assert.ok(system.includes(`[幻灯片 ${i}] Example ${i} `))
+  assert.match(system, /本文件共 18 张幻灯片，本次提供了其中 18 页的提取文本/)
+  assert.match(system, /不要混入历史对话中其他文件/)
+  assert.doesNotMatch(system, /本次读取的片段未覆盖/)
   assert.doesNotMatch(system, /wrong unit/)
   const store = await new ChatStore(env.service.store.directory).load()
   const assistant = store.getConversation(id).messages.find(message => message.role === 'assistant')

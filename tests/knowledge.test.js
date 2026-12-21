@@ -265,6 +265,20 @@ test('a strong filename match keeps the relevant late slide in both excerpts and
   assert.ok(result.block.split('<<<\n')[1].split('\n>>>')[0].length <= 2800)
 })
 
+test('a unit overview counts a final slide without text and flags incomplete coverage', async t => {
+  const { outside, data } = await makeFixture(t)
+  await fs.writeFile(path.join(outside, 'Unit 13.pptx'), buildZip([
+    { name: 'ppt/slides/slide1.xml', data: '<p:sld><a:p><a:r><a:t>Optics</a:t></a:r></a:p></p:sld>' },
+    { name: 'ppt/slides/slide2.xml', data: '<p:sld><p:pic/></p:sld>' },
+  ]))
+  const service = await newService(data)
+  const base = await service.addBase(outside)
+  const result = await service.retrieve({ query: '总结 Unit 13', baseIds: [base.id] })
+  assert.equal(result.partial, true)
+  assert.deepEqual(result.sources[0].pages, [1])
+  assert.match(result.block, /共 2 张幻灯片，本次提供了其中 1 页的提取文本/)
+})
+
 test('an oversized overview covers the end, excludes other courses and stays bounded', async t => {
   const { outside, data } = await makeFixture(t)
   await fs.writeFile(path.join(outside, 'Physics 2 Unit 13.pptx'), buildZip(Array.from({ length: 100 }, (_, i) => ({
@@ -279,6 +293,7 @@ test('an oversized overview covers the end, excludes other courses and stays bou
   assert.equal(result.checked, 1)
   assert.equal(result.partial, true)
   assert.match(result.block, /incomplete/)
+  assert.match(result.block, /Text from 64 of 100 slides/)
   assert.match(result.block, /\[Slide 100\] Topic 100/)
   assert.ok(result.block.split('<<<\n')[1].split('\n>>>')[0].length <= 9000)
   const followUp = await service.retrieve({ query: query + '\nTopic 5', question: 'Topic 5', baseIds: [base.id] })

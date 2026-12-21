@@ -80,6 +80,15 @@ test('reads the text layer of a simple-font PDF', () => {
   assert.match(result.pages[0].text, /Faraday law/)
 })
 
+test('PDF page counts include image-only pages and reject inconsistent page trees', () => {
+  const pdf = buildPdf({ pages: ['BT /F1 12 Tf <0001> Tj ET', 'q /Image1 Do Q'] })
+  const result = extractPdfText(pdf)
+  assert.equal(result.pageCount, 2)
+  assert.deepEqual(result.pages.map(page => page.page), [1])
+  const damaged = Buffer.from(pdf.toString('latin1').replace('/Count 2', '/Count 3'), 'latin1')
+  assert.equal(extractPdfText(damaged).pageCount, null)
+})
+
 test('reads a FlateDecode stream that follows a CRLF line ending', () => {
   const content = 'BT /F1 12 Tf 72 720 Td (CRLF text layer) Tj ET'
   const compressed = deflateSync(Buffer.from(content, 'latin1'))
