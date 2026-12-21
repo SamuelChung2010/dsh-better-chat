@@ -2,6 +2,16 @@
 
 DSH Better Chat 的版本变更记录。每个版本都对应一个 GitHub Release，安装包、校验和与验证记录见链接。
 
+## v1.2.1 — 2026-12-21
+
+[GitHub Release](https://github.com/SamuelChung2010/dsh-better-chat/releases/tag/v1.2.1)
+
+- 修复点击「朗读」后无法正常播放的问题。停止朗读或切换回复后，旧请求返回的音频不会再播放。
+- 改进本地知识库检索。按单元整理课件时优先匹配对应文件，保留后半部分的页码，并向模型说明可核实的总页数和本次覆盖范围。检索不完整时会在回复和历史记录中提示。
+- Chat 侧栏的模式切换箭头保持朝下，与 Agent 模式一致。
+
+知识库仍依赖文档文本层，图片、光路图和部分公式符号可能无法提取。
+
 ## v1.2.0 — 2026-12-13
 
 [GitHub Release](https://github.com/SamuelChung2010/dsh-better-chat/releases/tag/v1.2.0)
