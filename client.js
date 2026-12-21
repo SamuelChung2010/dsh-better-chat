@@ -18202,14 +18202,13 @@ html[data-platform='darwin'] .dsc-root:has(.dsc-sidebar-column.is-open) .dsc-mai
   flex: none;
   color: var(--dsc-tertiary);
   opacity: 0.72;
-  transition: transform 140ms var(--dsc-ease), opacity 140ms ease;
+  transition: opacity 140ms ease;
 }
 .dsc-brand-trigger:hover .dsc-brand-chevron,
 .dsc-brand-trigger.is-open .dsc-brand-chevron {
   color: var(--dsc-muted);
   opacity: 1;
 }
-.dsc-brand-trigger.is-open .dsc-brand-chevron { transform: rotate(180deg); }
 /* macOS: the native sidebar's logo row is a window-drag row and sits exactly
    under Chat's brand row. App-region rectangles outrank paint order, so the
    covered Agent row would swallow the collapse control. Opt the Chat row and
