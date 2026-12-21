@@ -7,19 +7,21 @@
  * time: starting a reply stops whichever one is speaking.
  */
 
-/** The reply currently speaking, or null. */
+/** Only the latest request may play, even if the transport ignores abort. */
 let activeReadAloud = null
 
-function stopReadAloud(entry = activeReadAloud) {
-  if (entry === null || entry === undefined) return
-  if (activeReadAloud === entry) activeReadAloud = null
-  try {
+function stopReadAloud(entry) {
+  if (!entry || activeReadAloud !== entry) return
+  activeReadAloud = null
+  entry.owner.current = null
+  entry.controller.abort()
+  if (entry.audio) {
+    entry.audio.onended = null
+    entry.audio.onerror = null
     entry.audio.pause()
-    entry.audio.currentTime = 0
-  } catch {
-    // The element may already be detached.
   }
-  URL.revokeObjectURL(entry.url)
+  if (entry.url) URL.revokeObjectURL(entry.url)
+  entry.setState('idle')
 }
 
 function IconSpeaker({ size = 14 }) {
@@ -48,17 +50,22 @@ function IconSpeaker({ size = 14 }) {
 function ReadAloudButton({ text }) {
   const t = useT()
   const [state, setState] = React.useState('idle')
-  const mounted = React.useRef(true)
-  React.useEffect(() => () => {
-    mounted.current = false
-    stopReadAloud()
-  }, [])
+  const owner = React.useRef(null)
+  React.useEffect(() => () => stopReadAloud(owner.current), [text])
 
   const toggle = async () => {
-    if (state === 'playing' || state === 'loading') {
-      stopReadAloud()
-      if (mounted.current) setState('idle')
+    if (owner.current) {
+      stopReadAloud(owner.current)
       return
+    }
+    stopReadAloud(activeReadAloud)
+    const entry = { owner, setState, controller: new AbortController(), audio: null, url: null }
+    owner.current = entry
+    activeReadAloud = entry
+    const fail = (message = t('ttsFailed')) => {
+      if (activeReadAloud !== entry) return
+      stopReadAloud(entry)
+      chatStore.toast(message, 'error')
     }
     setState('loading')
     try {
@@ -66,7 +73,9 @@ function ReadAloudButton({ text }) {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text }),
+        signal: entry.controller.signal,
       })
+      if (activeReadAloud !== entry) return
       if (!response.ok) {
         let message = `HTTP ${response.status}`
         try {
@@ -75,40 +84,21 @@ function ReadAloudButton({ text }) {
         } catch {
           // Keep the status fallback.
         }
-        throw new Error(message)
-      }
-      const url = URL.createObjectURL(await response.blob())
-      const audio = new Audio(url)
-      const entry = { audio, url }
-      stopReadAloud()
-      activeReadAloud = entry
-      audio.onended = () => {
-        if (activeReadAloud === entry) {
-          activeReadAloud = null
-          URL.revokeObjectURL(url)
-          if (mounted.current) setState('idle')
-        }
-      }
-      audio.onerror = () => {
-        stopReadAloud(entry)
-        if (mounted.current) {
-          setState('idle')
-          chatStore.toast(t('ttsFailed'), 'error')
-        }
-      }
-      await audio.play()
-      if (!mounted.current) {
-        stopReadAloud(entry)
+        fail(message)
         return
       }
+      const blob = await response.blob()
+      if (activeReadAloud !== entry) return
+      entry.url = URL.createObjectURL(blob)
+      entry.audio = new Audio(entry.url)
+      entry.audio.onended = () => stopReadAloud(entry)
+      entry.audio.onerror = () => fail()
+      await entry.audio.play()
+      if (activeReadAloud !== entry) return
       setState('playing')
       if (response.headers.get('x-dsh-chat-tts-truncated') === '1') chatStore.toast(t('ttsTruncated'), 'info')
-    } catch (error) {
-      stopReadAloud()
-      if (mounted.current) {
-        setState('idle')
-        chatStore.toast(t('ttsFailed'), 'error')
-      }
+    } catch {
+      fail()
     }
   }
 
@@ -116,12 +106,11 @@ function ReadAloudButton({ text }) {
   return h('button', {
     type: 'button',
     className: cx('dsc-msg-action', state === 'playing' && 'is-active'),
-    title: label,
-    'aria-label': label,
-    disabled: state === 'loading',
+    title: state === 'loading' ? t('ttsStop') : label,
+    'aria-label': state === 'loading' ? t('ttsStop') : label,
     onClick: () => { void toggle() },
   },
-    state === 'playing' ? h(Icon, { name: 'stop', size: 14 }) : h(IconSpeaker, { size: 14 }),
+    state !== 'idle' ? h(Icon, { name: 'stop', size: 14 }) : h(IconSpeaker, { size: 14 }),
     h('span', null, label),
   )
 }

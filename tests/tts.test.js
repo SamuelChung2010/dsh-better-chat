@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { ChatService } from '../lib/service.js'
 import { authorizeSpeech, pcmToWav, splitSpeechText, synthesizeSpeech, TTS_CHUNK_CHARS } from '../lib/tts.js'
 
 function contextWith({ authorization, chatKey } = {}) {
@@ -23,6 +24,41 @@ function contextWith({ authorization, chatKey } = {}) {
     },
   }
 }
+
+test('registered TTS route takes JSON and returns WAV while ASR still validates audio', async t => {
+  const routes = new Map()
+  const endpoint = 'https://example.invalid/v1/tools/tts'
+  const ctx = contextWith({ authorization: { endpoint, headers: {} } })
+  ctx.logger = { warn() {} }
+  ctx.connection = { fetch: { register(route) {
+    routes.set(route.path, route)
+    return () => routes.delete(route.path)
+  } } }
+  const service = new ChatService(ctx, {})
+  t.mock.method(service, 'ready', async () => {}) // No persisted chat state needed.
+  service.registerRoutes()
+  t.after(() => service.dispose())
+  const upstream = t.mock.method(globalThis, 'fetch', async () =>
+    new Response(Buffer.from([3, 5]), { headers: { 'content-type': 'audio/pcm' } }))
+  const post = (name, text) => {
+    const path = '/api/deepseek-chat/' + name
+    return routes.get(path).fetch(new Request('http://localhost' + path, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text, voice: 'tide' }),
+    }))
+  }
+  const response = await post('tts', 'Hello')
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get('content-type'), 'audio/wav')
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), pcmToWav(Buffer.from([3, 5])))
+  const [url, init] = upstream.mock.calls[0].arguments
+  assert.equal(url, endpoint)
+  assert.equal(JSON.parse(init.body).voice_id, 'tide')
+  assert.equal(JSON.parse(init.body).text, 'Hello')
+  assert.equal((await (await post('tts', '  ')).json()).error.code, 'TTS_EMPTY')
+  assert.equal((await (await post('asr', 'Hello')).json()).error.code, 'ASR_INVALID_AUDIO')
+  assert.equal(upstream.mock.callCount(), 1)
+})
 
 test('splits speech text on sentence boundaries', () => {
   const text = `${'甲'.repeat(8)}。${'乙'.repeat(8)}。${'丙'.repeat(8)}。`
