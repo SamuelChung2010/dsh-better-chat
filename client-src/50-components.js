@@ -770,10 +770,12 @@ function KnowledgePanel({ knowledge }) {
   if (knowledge === null || typeof knowledge !== 'object') return null
   const sources = Array.isArray(knowledge.sources) ? knowledge.sources : []
   const bases = Array.isArray(knowledge.bases) ? knowledge.bases : []
+  const partial = knowledge.partial === true
   if (sources.length === 0) {
-    return h('div', { className: cx('dsc-knowledge-note', 'is-empty', knowledge.failed === true && 'is-warning') },
+    const label = knowledge.failed === true ? 'knowledgeSourceFailed' : partial ? 'knowledgeSourcePartial' : 'knowledgeSourceEmpty'
+    return h('div', { className: cx('dsc-knowledge-note', 'is-empty', (knowledge.failed === true || partial) && 'is-warning') },
       h(Icon, { name: 'book', size: 14 }),
-      h('span', null, knowledge.failed === true ? t('knowledgeSourceFailed') : t('knowledgeSourceEmpty')),
+      h('span', null, t(label)),
       bases.length > 0 ? h('span', { className: 'dsc-knowledge-note-bases' }, bases.join('、')) : null,
     )
   }
@@ -786,7 +788,7 @@ function KnowledgePanel({ knowledge }) {
       onClick: () => setOpen(value => !value),
     },
       h(Icon, { name: 'book', size: 14 }),
-      h('span', null, t('knowledgeSourceSummary', { count: sources.length })),
+      h('span', null, t(partial ? 'knowledgeSummaryPartial' : 'knowledgeSourceSummary', { count: sources.length })),
       h(Icon, { name: 'chevronDown', size: 12, className: cx('dsc-knowledge-chevron', open && 'is-open') }),
     ),
     open

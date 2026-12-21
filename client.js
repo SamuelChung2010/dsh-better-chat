@@ -382,6 +382,8 @@ const DICT_ZH = {
   knowledgeTagOpen: '管理知识库',
   knowledgeSourceSummary: '知识库 · {count} 个文件',
   knowledgeSourceEmpty: '已检索知识库，未找到相关资料',
+  knowledgeSourcePartial: '知识库检索未完成，已查资料中暂无匹配',
+  knowledgeSummaryPartial: '知识库 · 匹配 {count} 个文件 · 检索未完成',
   knowledgeSourceFailed: '知识库检索未完成，本次没有读取到资料',
   knowledgeSourcesToggle: '查看知识库来源',
   knowledgeSourceNote: '仅匹配片段随提问发送；原始文件保持只读。',
@@ -1053,6 +1055,8 @@ const DICT_EN = {
   knowledgeTagOpen: 'Manage knowledge bases',
   knowledgeSourceSummary: 'Knowledge base · {count} files',
   knowledgeSourceEmpty: 'Searched the knowledge base; no relevant material found',
+  knowledgeSourcePartial: 'Search incomplete. No matches in the material checked so far.',
+  knowledgeSummaryPartial: 'Knowledge base · {count} matching files · Search incomplete',
   knowledgeSourceFailed: 'Knowledge base search did not finish, so no material was read',
   knowledgeSourcesToggle: 'View knowledge sources',
   knowledgeSourceNote: 'Only matching excerpts are sent with the question; the original files stay read-only.',
@@ -12519,10 +12523,12 @@ function KnowledgePanel({ knowledge }) {
   if (knowledge === null || typeof knowledge !== 'object') return null
   const sources = Array.isArray(knowledge.sources) ? knowledge.sources : []
   const bases = Array.isArray(knowledge.bases) ? knowledge.bases : []
+  const partial = knowledge.partial === true
   if (sources.length === 0) {
-    return h('div', { className: cx('dsc-knowledge-note', 'is-empty', knowledge.failed === true && 'is-warning') },
+    const label = knowledge.failed === true ? 'knowledgeSourceFailed' : partial ? 'knowledgeSourcePartial' : 'knowledgeSourceEmpty'
+    return h('div', { className: cx('dsc-knowledge-note', 'is-empty', (knowledge.failed === true || partial) && 'is-warning') },
       h(Icon, { name: 'book', size: 14 }),
-      h('span', null, knowledge.failed === true ? t('knowledgeSourceFailed') : t('knowledgeSourceEmpty')),
+      h('span', null, t(label)),
       bases.length > 0 ? h('span', { className: 'dsc-knowledge-note-bases' }, bases.join('、')) : null,
     )
   }
@@ -12535,7 +12541,7 @@ function KnowledgePanel({ knowledge }) {
       onClick: () => setOpen(value => !value),
     },
       h(Icon, { name: 'book', size: 14 }),
-      h('span', null, t('knowledgeSourceSummary', { count: sources.length })),
+      h('span', null, t(partial ? 'knowledgeSummaryPartial' : 'knowledgeSourceSummary', { count: sources.length })),
       h(Icon, { name: 'chevronDown', size: 12, className: cx('dsc-knowledge-chevron', open && 'is-open') }),
     ),
     open

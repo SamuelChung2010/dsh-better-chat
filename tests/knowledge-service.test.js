@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { ChatStore } from '../lib/store.js'
 import { ChatService } from '../lib/service.js'
 import { buildZip } from './support/export-fixture.js'
 
@@ -217,4 +218,25 @@ test('no matching material produces an explicit no-result instruction', async (t
   assert.match(chatRequest.system, /不要编造/)
   const start = items.find(item => item.type === 'start')
   assert.equal(start.messages.find(message => message.role === 'assistant').knowledge.empty, true)
+})
+
+test('partial knowledge coverage survives streaming and reopening a conversation', async t => {
+  const env = await setup(t)
+  const { conversation: { id } } = await env.conversation({ action: 'create' })
+  const added = await env.call('/api/deepseek-chat/knowledge', {
+    action: 'add', path: env.folder, conversationId: id,
+  })
+  t.mock.method(env.service.knowledge, 'retrieve', async () => ({
+    block: 'Search incomplete', sources: [], partial: true,
+  }))
+  t.mock.method(globalThis, 'fetch', async () => sseResponse(replyEvents('Search incomplete')))
+  const items = await env.stream({
+    conversationId: id, text: 'refraction', locale: 'en', knowledgeBaseIds: [added.value.base.id],
+  })
+  const done = items.find(item => item.type === 'done')
+  assert.equal(done.message.knowledge.partial, true)
+  const store = await new ChatStore(env.service.store.directory).load()
+  const assistant = store.getConversation(id).messages.find(message => message.role === 'assistant')
+  assert.equal(assistant.knowledge.partial, true)
+  assert.equal(assistant.knowledge.empty, true)
 })
