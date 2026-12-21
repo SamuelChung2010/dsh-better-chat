@@ -66,6 +66,11 @@ test('scan lists only supported files and never follows hidden or heavy folders'
   const paths = scan.files.map(file => file.relativePath.split(path.sep).join('/'))
   assert.deepEqual(paths, ['AP Physics 2/Unit 13/Unit 13 Electromagnetic Induction.pptx', 'notes.md'])
   assert.equal(scan.files.every(file => file.size > 0), true)
+  assert.equal(scan.partial, false)
+  assert.equal((await scanKnowledgeFiles(root, { maxFiles: 1 })).partial, true)
+  const expired = await scanKnowledgeFiles(root, { expired: () => true })
+  assert.equal(expired.partial, true)
+  assert.equal(expired.files.length, 0)
 
   const junction = path.join(root, 'escape-dir')
   let linked = false
@@ -192,6 +197,72 @@ test('retrieval finds the courseware, cites slide numbers, and changes nothing o
   assert.equal(after.mtimeMs, before.mtimeMs)
   assert.deepEqual(await fs.readFile(deck), beforeBytes)
   assert.deepEqual((await fs.readdir(root, { recursive: true })).sort(), beforeTree)
+})
+
+async function makeNotes(t, count, target) {
+  const { root, data } = await makeFixture(t)
+  const folder = path.join(root, 'notes')
+  await fs.mkdir(folder)
+  for (let i = 1; i <= count; i++) {
+    const file = path.join(folder, `notes${i}.txt`)
+    await fs.writeFile(file, i === target ? 'refraction through a lens' : 'introduction')
+    await fs.utimes(file, 1700000000 - i, 1700000000 - i)
+  }
+  const service = await newService(data)
+  const base = await service.addBase(folder)
+  return { service, request: { query: 'refraction', baseIds: [base.id] } }
+}
+
+test('a cold search checks the 25th file even without a path match', async t => {
+  const { service, request } = await makeNotes(t, 25, 25)
+  const result = await service.retrieve(request)
+  assert.equal(result.sources[0]?.name, 'notes25.txt')
+  assert.match(result.block, /refraction through a lens/)
+  assert.equal(result.checked, 25)
+  assert.equal(result.partial, false)
+})
+
+test('a limited search reports incomplete coverage and reuses cached reads next time', async t => {
+  const { service, request } = await makeNotes(t, 41, 41)
+  const first = await service.retrieve({ ...request, locale: 'en' })
+  assert.equal(first.checked, 40)
+  assert.equal(first.partial, true)
+  assert.equal(first.timedOut, false)
+  assert.match(first.block, /incomplete/i)
+  const next = await service.retrieve(request)
+  assert.equal(next.checked, 41)
+  assert.equal(next.partial, false)
+  assert.equal(next.sources[0]?.name, 'notes41.txt')
+})
+
+test('a timeout preserves available evidence and warns about the remaining files', async t => {
+  const { service, request } = await makeNotes(t, 2, 1)
+  const start = Date.now()
+  service.now = () => start + (service.textCache.size ? 9000 : 0)
+  const result = await service.retrieve(request)
+  assert.equal(result.checked, 1)
+  assert.equal(result.timedOut, true)
+  assert.equal(result.partial, true)
+  assert.match(result.block, /超时/)
+  assert.match(result.block, /refraction through a lens/)
+})
+
+test('a strong filename match keeps the relevant late slide in both excerpts and citations', async t => {
+  const { outside, data } = await makeFixture(t)
+  const deck = 'AP Physics 2 Unit 13 Optics.pptx'
+  await fs.writeFile(path.join(outside, deck), buildZip(Array.from({ length: 20 }, (_, i) => ({
+    name: `ppt/slides/slide${i + 1}.xml`,
+    data: `<p:sld><a:p><a:r><a:t>AP Physics 2 Unit 13 Optics ${'intro '.repeat(120)}${i === 19 ? 'refraction through a lens' : ''}</a:t></a:r></a:p></p:sld>`,
+  }))))
+  const service = await newService(data)
+  const base = await service.addBase(outside)
+  const result = await service.retrieve({ query: 'AP Physics 2 Unit 13 Optics refraction', baseIds: [base.id] })
+  assert.equal(result.sources[0]?.name, deck)
+  assert.ok(result.sources[0].pages.includes(20))
+  assert.ok(result.sources[0].pages.length <= 8)
+  assert.match(result.block, /幻灯片 .*20/)
+  assert.match(result.block, /refraction through a lens/)
+  assert.ok(result.block.split('<<<\n')[1].split('\n>>>')[0].length <= 2800)
 })
 
 test('a missing folder is reported and skipped without failing a query', async (t) => {
