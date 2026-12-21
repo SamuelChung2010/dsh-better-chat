@@ -758,7 +758,13 @@ function ArtifactBlock({ artifact }) {
  */
 function knowledgeLocatorLabel(source, t) {
   if (!Array.isArray(source?.pages) || source.pages.length === 0) return ''
-  const pages = source.pages.join('、')
+  const ranges = []
+  for (let i = 0; i < source.pages.length; i++) {
+    const start = source.pages[i]
+    while (source.pages[i + 1] === source.pages[i] + 1) i++
+    ranges.push(start === source.pages[i] ? String(start) : `${start}–${source.pages[i]}`)
+  }
+  const pages = ranges.join('、')
   if (source.kind === 'slide') return t('knowledgeLocatorSlide', { pages })
   if (source.kind === 'page') return t('knowledgeLocatorPage', { pages })
   return ''

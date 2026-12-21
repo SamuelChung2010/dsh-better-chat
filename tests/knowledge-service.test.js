@@ -220,6 +220,36 @@ test('no matching material produces an explicit no-result instruction', async (t
   assert.equal(start.messages.find(message => message.role === 'assistant').knowledge.empty, true)
 })
 
+test('a course overview keeps numbered slides through the model request and saved history', async t => {
+  const env = await setup(t)
+  await fs.writeFile(env.deck, buildZip(Array.from({ length: 18 }, (_, i) => ({
+    name: `ppt/slides/slide${i + 1}.xml`,
+    data: `<p:sld><a:p><a:r><a:t>Example ${i + 1} ${'demo '.repeat(38)}</a:t></a:r></a:p></p:sld>`,
+  }))))
+  await fs.writeFile(path.join(env.folder, 'Unit 130 22222222.txt'), 'wrong unit')
+  const { conversation: { id } } = await env.conversation({ action: 'create' })
+  const added = await env.call('/api/deepseek-chat/knowledge', {
+    action: 'add', path: env.folder, conversationId: id,
+  })
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (_url, init) => {
+    requests.push(JSON.parse(init.body))
+    return sseResponse(replyEvents('Course overview'))
+  })
+  const items = await env.stream({
+    conversationId: id, text: '整理 Unit 13 的所有知识点和公式', locale: 'zh', knowledgeBaseIds: [added.value.base.id],
+  })
+  const result = items.find(item => item.type === 'done').message.knowledge
+  assert.equal(result.partial, false)
+  assert.equal(result.sources.length, 1)
+  const system = requests.find(req => req.system?.includes('本地知识库资料')).system
+  for (let i = 1; i <= 18; i++) assert.ok(system.includes(`[幻灯片 ${i}] Example ${i} `))
+  assert.doesNotMatch(system, /wrong unit/)
+  const store = await new ChatStore(env.service.store.directory).load()
+  const assistant = store.getConversation(id).messages.find(message => message.role === 'assistant')
+  assert.deepEqual(assistant.knowledge.sources[0].pages, Array.from({ length: 18 }, (_, i) => i + 1))
+})
+
 test('partial knowledge coverage survives streaming and reopening a conversation', async t => {
   const env = await setup(t)
   const { conversation: { id } } = await env.conversation({ action: 'create' })

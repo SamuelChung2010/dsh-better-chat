@@ -265,6 +265,26 @@ test('a strong filename match keeps the relevant late slide in both excerpts and
   assert.ok(result.block.split('<<<\n')[1].split('\n>>>')[0].length <= 2800)
 })
 
+test('an oversized overview covers the end, excludes other courses and stays bounded', async t => {
+  const { outside, data } = await makeFixture(t)
+  await fs.writeFile(path.join(outside, 'Physics 2 Unit 13.pptx'), buildZip(Array.from({ length: 100 }, (_, i) => ({
+    name: `ppt/slides/slide${i + 1}.xml`,
+    data: `<p:sld><a:p><a:r><a:t>Topic ${i + 1} ${'overview '.repeat(90)}</a:t></a:r></a:p></p:sld>`,
+  }))))
+  await fs.writeFile(path.join(outside, 'Chemistry Unit 13.txt'), 'Other subject')
+  const service = await newService(data)
+  const base = await service.addBase(outside)
+  const query = 'Summarize AP Physics 2 Unit 13'
+  const result = await service.retrieve({ query, baseIds: [base.id], locale: 'en' })
+  assert.equal(result.checked, 1)
+  assert.equal(result.partial, true)
+  assert.match(result.block, /incomplete/)
+  assert.match(result.block, /\[Slide 100\] Topic 100/)
+  assert.ok(result.block.split('<<<\n')[1].split('\n>>>')[0].length <= 9000)
+  const followUp = await service.retrieve({ query: query + '\nTopic 5', question: 'Topic 5', baseIds: [base.id] })
+  assert.ok(followUp.sources[0].pages.length <= 8)
+})
+
 test('a missing folder is reported and skipped without failing a query', async (t) => {
   const { root, data } = await makeFixture(t)
   const service = await newService(data)
