@@ -2,21 +2,27 @@ function cx(...values) {
   return values.filter(Boolean).join(' ')
 }
 
-function useAutoScroll(ref, deps) {
+const threadPositions = new Map()
+
+function useAutoScroll(ref, id, loading, messages) {
   const stick = React.useRef(true)
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const node = ref.current
-    if (!node) return undefined
+    if (!node || loading) return undefined
+    const saved = threadPositions.get(id)
+    stick.current = saved?.stick ?? true
+    node.scrollTop = stick.current ? node.scrollHeight : saved.top
     const onScroll = () => {
       stick.current = node.scrollHeight - node.scrollTop - node.clientHeight < 140
+      threadPositions.set(id, { stick: stick.current, top: node.scrollTop })
     }
     node.addEventListener('scroll', onScroll, { passive: true })
     return () => node.removeEventListener('scroll', onScroll)
-  }, [ref])
-  React.useEffect(() => {
+  }, [id, loading])
+  React.useLayoutEffect(() => {
     const node = ref.current
     if (node && stick.current) node.scrollTop = node.scrollHeight
-  }, deps)
+  }, [messages])
 }
 
 function hostnameOf(url) {
@@ -1106,11 +1112,7 @@ function Thread() {
   const focusMessage = useChat(state => state.focusMessage)
   const [highlight, setHighlight] = React.useState(null)
   const ref = React.useRef(null)
-  useAutoScroll(ref, [messages, activeId, streaming?.assistantId])
-  React.useEffect(() => {
-    const node = ref.current
-    if (node) node.scrollTop = node.scrollHeight
-  }, [activeId])
+  useAutoScroll(ref, activeId, conversationLoading, messages)
   // Bring a searched or version-switched message into view and mark it briefly.
   // The frame wait lets the new branch finish painting before measuring.
   React.useEffect(() => {
@@ -1223,7 +1225,7 @@ function Composer() {
   const attachments = useChat(state => state.attachments)
   const streaming = useChat(state => state.streaming)
   const stopping = useChat(state => state.stopping)
-  const sending = useChat(state => state.sending)
+  const loading = useChat(state => state.conversationLoading || !!state.conversationError)
   const auth = useChat(state => state.auth)
   const sendKey = useChat(state => state.sendKey)
   const documents = useChat(state => state.documents)
@@ -1270,16 +1272,9 @@ function Composer() {
   }, [focusRequest])
   React.useEffect(() => chatActions.registerFilePicker('composer', fileRef.current), [])
   const isStreaming = streaming !== null
-  // A turn running in another conversation keeps the composer usable for
-  // reading/switching, but one Chat generation at a time is still the contract.
-  const background = sending && !isStreaming
-  const canSend = !background && (draft.trim() !== '' || attachments.some(item => item.status === 'ready'))
+  const canSend = !loading && (draft.trim() !== '' || attachments.some(item => item.status === 'ready'))
   const handleSend = () => {
-    if (isStreaming) return
-    if (background) {
-      chatStore.toast(t('backgroundGenerating'), 'warning')
-      return
-    }
+    if (isStreaming || loading) return
     if (!auth?.ready) {
       chatStore.set({ settingsOpen: true })
       return
@@ -1386,12 +1381,6 @@ function Composer() {
               }, t('switchModel')),
             )
           : null,
-        background
-          ? h('div', { className: 'dsc-composer-background' },
-              h(Spinner, { size: 12 }),
-              h('span', null, t('backgroundGenerating')),
-            )
-          : null,
       ),
       h('div', { className: 'dsc-composer-bar' },
         h('div', { className: 'dsc-composer-left' },
@@ -1456,7 +1445,7 @@ function menuPoint(event) {
   return { x, y }
 }
 
-function ConversationItem({ conversation, active, renaming, onOpen, onRename, onMenu, running = false, unread = false }) {
+function ConversationItem({ conversation, active, renaming, onOpen, onRename, onMenu, running = false, unread = false, failure, queued }) {
   const t = useT()
   const [value, setValue] = React.useState(conversation.title || '')
   const inputRef = React.useRef(null)
@@ -1517,14 +1506,20 @@ function ConversationItem({ conversation, active, renaming, onOpen, onRename, on
         ? h('span', { className: 'dsc-chat-item-pin', 'aria-hidden': 'true' }, h(Icon, { name: 'pin', size: 11 }))
         : null,
       h('span', { className: 'dsc-chat-item-title' }, title),
-      running
-        ? h('span', { className: 'dsc-chat-item-running', title: t('chatRunning'), 'aria-label': t('chatRunning') },
-            h(Spinner, { size: 11 }))
+      failure
+        ? h('span', { className: 'dsc-chat-failure', title: failure, 'aria-label': t('chatFailed') },
+            h(Icon, { name: 'warning', size: 13 }))
         : unread
           ? h('span', { className: 'dsc-chat-item-unread', title: t('chatUnread'), 'aria-label': t('chatUnread') })
           : null,
       h('span', { className: 'dsc-chat-item-time' }, relativeTime(conversation.updatedAt, t)),
     ),
+    running ? h('button', {
+      type: 'button', className: 'dsc-chat-item-running',
+      title: (queued ? t('chatQueued') : t('chatRunning')) + ' · ' + t('stop'),
+      'aria-label': t('stop') + ' ' + title,
+      onClick: () => void chatActions.stopStreaming(conversation.id),
+    }, queued ? '…' : h(Spinner, { size: 12 })) : null,
     h('button', {
       type: 'button', className: 'dsc-chat-item-more', title: t('moreActions'), 'aria-label': t('moreActions'),
       onClick: (event) => {
@@ -1816,6 +1811,17 @@ function ModeMenu({ current, panelRef, triggerRef, onSelect, onClose, anchor = n
  * button, and its menu is fixed-positioned beside the row so the sidebar's
  * clipping and the row's drag region cannot swallow it.
  */
+function ChatActivity() {
+  const t = useT()
+  const count = useChat(state => Object.keys(state.running).length)
+  const failed = useChat(state => Object.keys(state.failures).length)
+  const unread = useChat(state => Object.keys(state.unread).length)
+  if (!count && !failed && !unread) return null
+  const label = count ? t('chatRunning') + ' · ' + count : t(failed ? 'chatFailed' : 'chatUnread')
+  return h('span', { title: label, 'aria-label': label, className: 'dsc-chat-activity' },
+    count ? h(Spinner, { size: 11 }) : failed ? '!' : '•')
+}
+
 function AgentBrandName() {
   const t = useT()
   const [open, setOpen] = React.useState(false)
@@ -1921,6 +1927,7 @@ function AgentBrandName() {
   }
   return h('span', { className: 'dsc-agent-brand' },
     h(DeepSeekHarnessName, null),
+    h(ChatActivity, null),
     h('span', {
       ref: triggerRef,
       role: 'button',
@@ -1978,6 +1985,8 @@ function Sidebar() {
   const renamingId = useChat(state => state.renamingId)
   const auth = useChat(state => state.auth)
   const running = useChat(state => state.running)
+  const failures = useChat(state => state.failures)
+  const queued = useChat(state => state.queued)
   const unread = useChat(state => state.unread)
   const [query, setQuery] = React.useState('')
   const [search, setSearch] = React.useState({ query: '', pending: false, results: [], error: '' })
@@ -2046,6 +2055,8 @@ function Sidebar() {
     active: conversation.id === activeId,
     renaming: renamingId === conversation.id,
     running: running[conversation.id] === true,
+    failure: failures[conversation.id],
+    queued: queued[conversation.id],
     unread: unread[conversation.id] === true,
     onOpen: () => select(conversation.id),
     onRename: (value) => {
@@ -2480,7 +2491,7 @@ function ModeSwitch() {
     className: cx('dsc-modeswitch-item', mode === 'chat' ? 'is-chat' : 'is-agent'),
     title: mode === 'chat' ? t('switchToChat') : t('switchToAgent'),
     onClick: () => chatActions.setMode(mode),
-  }, h('span', { className: 'dsc-modeswitch-label' }, label))
+  }, h('span', { className: 'dsc-modeswitch-label' }, label, mode === 'chat' && !open ? h(ChatActivity, null) : null))
   return h('div', { className: 'dsc-shell' },
     visible
       ? h('div', {

@@ -627,7 +627,12 @@ html[data-platform='darwin'] .dsc-sidebar-brand button { -webkit-app-region: no-
   font-weight: 450;
 }
 .dsc-chat-item.is-active .dsc-chat-item-title { font-weight: 550; }
-.dsc-chat-item-running { flex: none; display: inline-flex; align-items: center; color: var(--dsc-link); }
+.dsc-chat-failure { color: var(--dsc-error); }
+.dsc-chat-activity { display: inline-flex; margin-inline-start: 4px; align-items: center; }
+.dsc-chat-item-running:hover { background: var(--dsc-hover); }
+.dsc-chat-item-running:hover > * { display: none; }
+.dsc-chat-item-running:hover::before { content: ""; width: 9px; height: 9px; background: currentColor; border-radius: 2px; }
+.dsc-chat-item-running { width: 24px; height: 24px; border-radius: 6px; justify-content: center; flex: none; display: inline-flex; align-items: center; color: var(--dsc-link); }
 .dsc-chat-item-unread { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--dsc-link); }
 .dsc-chat-item-time { flex: none; font-size: 11px; color: var(--dsc-muted); }
 /* One hover action per row: everything else lives in its "···" menu. */
@@ -2062,15 +2067,6 @@ h4.dsc-heading, h5.dsc-heading, h6.dsc-heading { font-size: 15px; }
   line-height: 1.45;
 }
 .dsc-composer-warning .dsc-inline-button { color: var(--dsc-warn); }
-.dsc-composer-background {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 2px 14px 4px;
-  color: var(--dsc-link);
-  font-size: 11.8px;
-  line-height: 1.45;
-}
 .dsc-composer-bar {
   display: flex;
   flex-wrap: wrap;

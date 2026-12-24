@@ -34,7 +34,7 @@ function apply(ctx) {
   // Chat document tasks in the Session panel, against their Documents Agent
   // Session. Optional: the panel service may be absent from a composition.
   registerDocumentsActivity(ctx)
-  if (chatStore.state.open) void ensureBoot()
+  if (chatStore.state.open || stored.pendingChats?.length || stored.unreadChats?.length) void ensureBoot()
 }
 
 if (typeof globalThis.__DSC_TEST_HOOK__ === 'function') {

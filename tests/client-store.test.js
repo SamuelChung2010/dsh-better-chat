@@ -26,7 +26,7 @@ const React = {
 let captured = null
 let definition = null
 const sandbox = {
-  console,
+  console, URL, AbortController, TextDecoder, requestAnimationFrame: setTimeout, cancelAnimationFrame: clearTimeout,
   setTimeout,
   clearTimeout,
   document: {
@@ -218,4 +218,60 @@ test('useChat is the shipped hook and exposes the cache contract', () => {
   assert.equal(typeof useChat, 'function')
   assert.equal(typeof createChatSelectorCache, 'function')
   assert.equal(useChat.length, 0, 'both arguments must be optional')
+})
+
+test('out-of-order chat creation preserves drafts, files, settings and foreground ownership', async () => {
+  const { chatActions: actions, chatStore: store } = captured
+  const pending = []
+  const streams = new Map()
+  const encoder = new TextEncoder()
+  sandbox.fetch = async (_url, init) => {
+    const body = JSON.parse(init.body)
+    if (body.action === 'create') return new Promise(resolve => pending.push(id => resolve(Response.json({
+      conversation: { id, messages: [] },
+    }))))
+    if (body.action === 'get') return Response.json({ conversation: { id: body.id, messages: [] } })
+    return new Response(new ReadableStream({
+      start(controller) {
+        streams.set(body.conversationId, { controller, body })
+      },
+    }))
+  }
+  store.set({ open: true, boot: 'ready', bootData: { turns: [] }, auth: { ready: true },
+    activeId: null, draft: 'first', attachments: [], messages: [], streaming: null, conversationError: '',
+    conversationLoading: false, knowledge: { selected: ['k1'] }, settings: { thinking: true } })
+  const first = actions.sendMessage()
+  await actions.newChat()
+  store.set({ draft: 'second', settings: { thinking: false }, knowledge: { selected: ['k2'] } })
+  const second = actions.sendMessage()
+  assert.equal(pending.length, 2)
+  pending[1]('second')
+  await new Promise(resolve => setImmediate(resolve))
+  pending[0]('first')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(store.state.activeId, 'second')
+  assert.equal(streams.size, 2)
+  assert.deepEqual(streams.get('first').body.knowledgeBaseIds, ['k1'])
+  assert.deepEqual(streams.get('second').body.knowledgeBaseIds, ['k2'])
+  assert.equal(streams.get('first').body.thinking, true)
+  assert.equal(streams.get('second').body.thinking, false)
+  const attachment = { id: 'file', status: 'uploading' }
+  store.set({ draft: 'next', attachments: [attachment] })
+  await actions.loadConversation('first')
+  assert.equal(store.state.draft, '')
+  assert.equal(store.state.attachments.length, 0)
+  await actions.loadConversation('second')
+  assert.equal(store.state.draft, 'next')
+  assert.equal(store.state.attachments[0], attachment)
+  const foreground = store.state.messages
+  for (const [id, run] of streams) {
+    run.controller.enqueue(encoder.encode(JSON.stringify({ type: 'done' }) + '\n'))
+    run.controller.close()
+    if (id === 'first') await first
+    else await second
+  }
+  assert.equal(foreground[0].content, 'second')
+  assert.equal(store.state.messages[0].content, 'second')
+  assert.equal(store.state.unread.first, true)
+  assert.equal(Object.keys(store.state.running).length, 0)
 })

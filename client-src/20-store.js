@@ -156,7 +156,8 @@ const chatStore = {
     conversationError: '',
     streaming: null,
     stopping: false,
-    sending: false,
+    failures: {},
+    queued: {},
     // Running turns keyed by conversation id (in memory only). `streaming` is
     // the turn of the conversation currently on screen; a background turn keeps
     // updating its own message cache here.
@@ -546,7 +547,13 @@ function organizeSidebar(conversations, folders) {
 /** Replace the sidebar snapshot from a Host organization response. */
 function applyOrganization(data) {
   const patch = {}
-  if (Array.isArray(data?.summaries)) patch.conversations = sortConversations(data.summaries)
+  if (Array.isArray(data?.summaries)) {
+    const merged = new Map(chatStore.state.conversations.map(chat => [chat.id, chat]))
+    for (const chat of data.summaries) {
+      if ((merged.get(chat.id)?.updatedAt ?? 0) <= chat.updatedAt) merged.set(chat.id, chat)
+    }
+    patch.conversations = sortConversations([...merged.values()].filter(chat => !deletedChats.has(chat.id)))
+  }
   if (Array.isArray(data?.folders)) patch.folders = data.folders
   if (Object.keys(patch).length > 0) chatStore.set(patch)
 }
@@ -713,7 +720,7 @@ function chatPageIsBlank(state) {
 }
 
 function upsertSummary(summary) {
-  if (!summary || typeof summary.id !== 'string') return
+  if (!summary || typeof summary.id !== 'string' || deletedChats.has(summary.id)) return
   const exists = chatStore.state.conversations.some(item => item.id === summary.id)
   const next = exists
     ? chatStore.state.conversations.map(item => (item.id === summary.id ? { ...item, ...summary } : item))
@@ -750,11 +757,13 @@ function setRunning(conversationId, running) {
   if (running) next[conversationId] = true
   else delete next[conversationId]
   chatStore.set({ running: next })
+  writeStored({ pendingChats: Object.keys(next) })
 }
 
 function markUnread(conversationId) {
   if (chatStore.state.unread[conversationId] === true) return
   chatStore.set({ unread: { ...chatStore.state.unread, [conversationId]: true } })
+  writeStored({ unreadChats: Object.keys(chatStore.state.unread) })
 }
 
 function clearUnread(conversationId) {
@@ -762,6 +771,7 @@ function clearUnread(conversationId) {
   const next = { ...chatStore.state.unread }
   delete next[conversationId]
   chatStore.set({ unread: next })
+  writeStored({ unreadChats: Object.keys(next) })
 }
 
 function patchUserMessage(id, patch) {
@@ -771,13 +781,89 @@ function patchUserMessage(id, patch) {
 }
 
 let bootPromise = null
-let sendInFlight = false
 let handoffSequence = 0
+const deletedChats = new Set()
+const observed = new Map()
+let observing = false
 
-/** Mirror the send guard into the store so the shell switch hides on send. */
-function markSendInFlight(value) {
-  sendInFlight = value
-  if (chatStore.state.sending !== value) chatStore.set({ sending: value })
+function flag(key, id, value) {
+  const next = { ...chatStore.state[key] }
+  if (next[id] === value) return
+  if (value) next[id] = value
+  else delete next[id]
+  chatStore.set({ [key]: next })
+}
+
+function observeTurn(job) {
+  if (deletedChats.has(job.id)) return
+  observed.set(job.id, job)
+  setRunning(job.id, true)
+  flag('queued', job.id, job.queued)
+  if (!observing) void pollTurns()
+}
+
+// Recovery only. Normal traffic stays on NDJSON, with no per-token polling.
+async function pollTurns() {
+  observing = true
+  while (observed.size) {
+    await new Promise(resolve => setTimeout(resolve, 600))
+    const id = chatStore.state.activeId
+    const snapshot = [...observed]
+    try {
+      const data = await hostJson('/api/deepseek-chat/conversation', { action: 'turns', id, jobs: snapshot.map(([, job]) => job.jobId) })
+      for (const [key, job] of snapshot) {
+        if (observed.get(key) !== job) continue
+        const live = data.turns.find(row => row.id === key)
+        if (live) {
+          if (live.jobId === job.jobId) live.stopping = job.stopping
+          if (live.jobId === job.jobId && !live.message) live.restore = job.restore
+          observed.set(key, live)
+          flag('queued', key, live.queued)
+          if (live.message && chatStore.state.activeId === key && !chatStore.state.conversationLoading) {
+            if (chatStore.state.messages.at(-1)?.id !== live.message.id) {
+              await loadConversation(key, { quiet: true })
+            } else {
+              chatStore.set({
+                messages: [...chatStore.state.messages.slice(0, -1), live.message],
+                streaming: { ...live, conversationId: key, assistantId: live.message.id },
+              })
+            }
+          }
+          continue
+        }
+        const rejected = data.rejected?.find(row => row.id === key && row.jobId === job.jobId)
+        if (rejected) {
+          observed.delete(key)
+          setRunning(key, false)
+          flag('queued', key, false)
+          job.restore?.()
+          if (key === chatStore.state.activeId) chatStore.set({ streaming: null, stopping: false })
+          if (rejected.error.code !== 'ABORTED') flag('failures', key, rejected.error.message)
+          continue
+        }
+        const result = await hostJson('/api/deepseek-chat/conversation', { action: 'get', id: key })
+          .catch(error => { if (error.status !== 404) throw error })
+        if (observed.get(key) !== job) continue
+        observed.delete(key)
+        setRunning(key, false)
+        flag('queued', key, false)
+        const chat = result?.conversation
+        const last = chat?.messages?.at(-1)
+        if (chat) upsertSummary(conversationSummary(chat))
+        if (last?.status === 'error') flag('failures', key, last.error?.message || tr('chatFailed'))
+        if (key === chatStore.state.activeId) {
+          conversationLoadSequence++
+          chatStore.set({ messages: withImportedMedia(chat?.messages ?? []), streaming: null,
+            conversationLoading: false, stopping: false })
+        }
+        if ((!chatStore.state.open || key !== chatStore.state.activeId) && last?.status === 'done') markUnread(key)
+      }
+    } catch {
+      // The Host may still be restarting. Never resend an uncertain turn.
+      await new Promise(resolve => setTimeout(resolve, 2000))
+    }
+  }
+  observing = false
 }
 
 /** Display name accepted for the greeting: trimmed; the account name is shown as-is. */
@@ -907,6 +993,18 @@ async function ensureBoot(force = false) {
         chatStore.set({ userName: '' })
         writeStored({ userName: '' })
       }
+      if (Array.isArray(data.turns)) {
+        const prior = readStored()
+        const pending = new Set(Array.isArray(prior.pendingChats) ? prior.pendingChats : [])
+        const unread = new Set(Array.isArray(prior.unreadChats) ? prior.unreadChats : [])
+        for (const chat of data.conversations ?? []) {
+          if (unread.has(chat.id)) markUnread(chat.id)
+          if (pending.has(chat.id) && !conversationTurns.has(chat.id)) observeTurn({ id: chat.id })
+        }
+      }
+      for (const job of data.turns ?? []) {
+        if (!conversationTurns.has(job.id)) observeTurn(job)
+      }
       const active = chatStore.state.activeId
       const exists = active !== null && (data.conversations ?? []).some(item => item.id === active)
       if (active !== null && exists) {
@@ -937,7 +1035,7 @@ async function loadConversation(id, { quiet = false, focusMessageId = '' } = {})
   // Keep the text this conversation was leaving behind, then load the target's
   // own draft instead of starting from an empty field.
   stashDraft()
-  clearComposer()
+  const selection = conversationKnowledge.get(id)
   const sequence = ++conversationLoadSequence
   const patch = {
     activeId: id,
@@ -945,7 +1043,8 @@ async function loadConversation(id, { quiet = false, focusMessageId = '' } = {})
     conversationError: '',
     editingId: null,
     editDraft: '',
-    streaming: turn ?? null,
+    messages: [],
+    streaming: turn ?? (observed.has(id) ? { ...observed.get(id), conversationId: id } : null),
     stopping: turn?.stopping === true,
     knowledge: {
       ...chatStore.state.knowledge,
@@ -953,6 +1052,7 @@ async function loadConversation(id, { quiet = false, focusMessageId = '' } = {})
     },
   }
   if (turn !== undefined) {
+    if (turn.latest) turn.messages = turn.messages.map(message => message.id === turn.latest.id ? turn.latest : message)
     patch.messages = turn.messages
     patch.focusMessage = null
   }
@@ -960,13 +1060,14 @@ async function loadConversation(id, { quiet = false, focusMessageId = '' } = {})
   restoreDraft(id)
   applyModelConfigFor(id)
   writeStored({ activeId: id })
-  clearUnread(id)
+  if (chatStore.state.open) clearUnread(id)
   if (turn !== undefined) return
   try {
     const body = { action: 'get', id }
     if (typeof focusMessageId === 'string' && focusMessageId !== '') body.focusMessageId = focusMessageId
     const data = await hostJson('/api/deepseek-chat/conversation', body)
     if (sequence !== conversationLoadSequence) return
+    if (conversationKnowledge.get(id) !== selection) delete data.conversation.knowledgeBaseIds
     const next = {
       messages: withImportedMedia(Array.isArray(data.conversation?.messages) ? data.conversation.messages : []),
       conversationLoading: false,
@@ -1001,6 +1102,9 @@ function openChat() {
   } catch {
     // Optional service: the mode still opens without it.
   }
+  clearUnread(chatStore.state.activeId)
+  const turn = conversationTurns.get(chatStore.state.activeId)
+  if (turn?.latest) replaceTurnAssistant(turn, turn.latest)
   chatStore.set({ open: true, focusRequest: chatStore.state.focusRequest + 1 })
   writeStored({ open: true })
   void ensureBoot()
@@ -1197,7 +1301,6 @@ function installUploadDiagnostics() {
 
 async function newChat() {
   stashDraft()
-  clearComposer()
   conversationLoadSequence += 1
   chatStore.set({
     activeId: null,
@@ -1222,28 +1325,22 @@ async function newChat() {
   writeStored({ activeId: null })
 }
 
-async function createConversation() {
-  const data = await hostJson('/api/deepseek-chat/conversation', { action: 'create' })
-  const summary = conversationSummary(data.conversation)
-  const conversations = Array.isArray(data.summaries)
-    ? sortConversations(data.summaries)
-    : sortConversations([summary, ...chatStore.state.conversations])
-  chatStore.set({
-    activeId: data.conversation.id,
-    conversations,
-    ...(Array.isArray(data.folders) ? { folders: data.folders } : {}),
-    messages: [],
-    conversationError: '',
-    editingId: null,
-    editDraft: '',
-    focusMessage: null,
+async function createConversation(sequence, state, choice) {
+  const data = await hostJson('/api/deepseek-chat/conversation', {
+    action: 'create', model: choice.model.id, effort: choice.effort, knowledgeBaseIds: state.knowledge.selected,
   })
-  applyModelConfigFor(data.conversation.id)
-  conversationKnowledge.set(data.conversation.id, Array.isArray(data.conversation.knowledgeBaseIds)
-    ? data.conversation.knowledgeBaseIds
-    : [])
-  writeStored({ activeId: data.conversation.id })
-  return data.conversation.id
+  const id = data.conversation.id
+  const config = chatStore.state.modelConfig
+  chatStore.set({ modelConfig: { ...config, conversations: {
+    ...config?.conversations, [id]: { model: choice.model.id, effort: choice.effort },
+  } } })
+  upsertSummary(conversationSummary(data.conversation))
+  if (sequence === conversationLoadSequence && chatStore.state.activeId === null) {
+    conversationLoadSequence++
+    chatStore.set({ activeId: id, messages: [], conversationError: '', focusMessage: null })
+    writeStored({ activeId: id })
+  }
+  return id
 }
 
 async function renameConversation(id, title) {
@@ -1266,20 +1363,31 @@ function requestDeleteConversation(id, title) {
       confirmLabel: tr('deleteConfirm'),
       danger: true,
       onConfirm: async () => {
-        if (chatStore.state.streaming?.conversationId === id) stopStreaming()
         try {
           const data = await hostJson('/api/deepseek-chat/conversation', { action: 'delete', id })
+          deletedChats.add(id)
+          threadPositions.delete(id)
           conversationKnowledge.delete(id)
+          conversationTurns.delete(id)
+          observed.delete(id)
+          setRunning(id, false)
+          clearUnread(id)
+          flag('queued', id, false)
+          flag('failures', id, false)
+          clearComposer(id)
+          forgetDraft(id)
           applyOrganization({
             summaries: data.summaries ?? chatStore.state.conversations.filter(item => item.id !== id),
             folders: data.folders,
           })
           if (chatStore.state.activeId === id) {
-            clearComposer()
-            forgetDraft(id)
+            restoreDraft(null)
+            applyModelConfigFor(null)
             conversationLoadSequence += 1
             chatStore.set({
               activeId: null,
+              streaming: null,
+              stopping: false,
               messages: [],
               conversationLoading: false,
               conversationError: '',
@@ -1532,6 +1640,7 @@ function searchHistory(query) {
 async function openSearchResult(result) {
   if (result === null || typeof result !== 'object' || typeof result.id !== 'string') return
   const target = typeof result.messageId === 'string' ? result.messageId : ''
+  if (chatStore.state.running[result.id]) return loadConversation(result.id)
   if (result.id === chatStore.state.activeId) {
     const sequence = conversationLoadSequence
     try {
@@ -1565,7 +1674,7 @@ async function openSearchResult(result) {
 async function selectVersion(messageId, direction) {
   const state = chatStore.state
   if (state.activeId === null) return
-  if (state.streaming !== null || sendInFlight) {
+  if (state.streaming !== null || chatStore.state.conversationLoading) {
     chatStore.toast(tr('waitStreaming'), 'warning')
     return
   }
@@ -1602,6 +1711,7 @@ let settingsSequence = 0
 let settingsChain = Promise.resolve()
 
 async function saveSettings(patch, { quiet = true, rollback = null } = {}) {
+  const owner = chatStore.state.activeId
   const sequence = ++settingsSequence
   const before = rollback ?? chatStore.state.settings
   chatStore.set({ settings: { ...chatStore.state.settings, ...patch } })
@@ -1610,14 +1720,16 @@ async function saveSettings(patch, { quiet = true, rollback = null } = {}) {
   try {
     const data = await request
     if (sequence === settingsSequence) {
-      chatStore.set({ settings: data.settings, auth: data.auth })
+      const { thinking, search } = chatStore.state.settings
+      chatStore.set({ settings: { ...data.settings, thinking, search }, auth: data.auth,
+        bootData: { ...chatStore.state.bootData, settings: data.settings } })
       if (!quiet) chatStore.toast(tr('settingsSaved'), 'success')
     } else {
       chatStore.set({ auth: data.auth })
     }
     return true
   } catch (error) {
-    if (sequence === settingsSequence) chatStore.set({ settings: before })
+    if (sequence === settingsSequence && owner === chatStore.state.activeId) chatStore.set({ settings: before })
     chatStore.toast(tr('settingsSaveFailed', { message: error instanceof Error ? error.message : String(error) }), 'error')
     return false
   }
@@ -1627,14 +1739,14 @@ function toggleThinking() {
   const before = chatStore.state.settings
   const next = !before.thinking
   chatStore.set({ settings: { ...before, thinking: next } })
-  void saveSettings({ thinking: next }, { rollback: before })
+  if (chatStore.state.activeId === null) void saveSettings({ thinking: next }, { rollback: before })
 }
 
 function toggleSearch() {
   const before = chatStore.state.settings
   const next = !before.search
   chatStore.set({ settings: { ...before, search: next } })
-  void saveSettings({ search: next }, { rollback: before })
+  if (chatStore.state.activeId === null) void saveSettings({ search: next }, { rollback: before })
 }
 
 function toggleDocuments() {
@@ -2141,7 +2253,11 @@ async function steerArtifact(conversationId, text) {
  * The raw ids are stored; the model menu normalises them against the catalog,
  * so an id this Host no longer serves can never break the composer.
  */
+const modelWrites = new Map()
+
 function applyModelConfigFor(id) {
+  const pending = modelWrites.get(id)
+  if (pending) return chatStore.set({ modelChoice: pending.choice })
   const config = chatStore.state.modelConfig
   const override = id !== null && config?.conversations?.[id] !== undefined ? config.conversations[id] : null
   const model = override?.model ?? config?.defaults?.model ?? 'deepseek-flash'
@@ -2157,16 +2273,25 @@ function applyModelConfigFor(id) {
 async function saveModelChoice(patch) {
   const before = chatStore.state.modelChoice
   const conversationId = chatStore.state.activeId
-  chatStore.set({ modelChoice: { ...before, ...patch } })
+  const choice = { ...before, ...patch }
+  chatStore.set({ modelChoice: choice })
+  const submit = () => hostJson('/api/deepseek-chat/model', {
+    action: 'set', ...(conversationId === null ? {} : { conversationId }), ...choice,
+  })
+  const prior = modelWrites.get(conversationId)
+  const request = prior ? prior.request.then(submit, submit) : submit()
+  modelWrites.set(conversationId, { choice, request })
   try {
-    const data = await hostJson('/api/deepseek-chat/model', {
-      action: 'set',
-      ...(conversationId === null ? {} : { conversationId }),
-      ...patch,
-    })
+    const data = await request
+    if (modelWrites.get(conversationId)?.request !== request || deletedChats.has(conversationId)) return true
     if (data?.modelConfig !== undefined) {
       chatStore.set({
-        modelConfig: data.modelConfig,
+        modelConfig: conversationId === null
+          ? { ...chatStore.state.modelConfig, defaults: data.modelConfig.defaults }
+          : { ...chatStore.state.modelConfig, conversations: {
+              ...chatStore.state.modelConfig?.conversations,
+              [conversationId]: data.modelConfig.conversations?.[conversationId] ?? choice,
+            } },
         models: Array.isArray(data.models) && data.models.length > 0 ? data.models : chatStore.state.models,
       })
     }
@@ -2177,11 +2302,14 @@ async function saveModelChoice(patch) {
       // no promise about persistence instead of alarming the user.
       return false
     }
+    if (modelWrites.get(conversationId)?.request !== request || conversationId !== chatStore.state.activeId) return false
     chatStore.set({ modelChoice: before })
     chatStore.toast(tr('modelConfigFailed', {
       message: error instanceof Error ? error.message : String(error),
     }), 'error')
     return false
+  } finally {
+    if (modelWrites.get(conversationId)?.request === request) modelWrites.delete(conversationId)
   }
 }
 
@@ -2225,24 +2353,34 @@ function setSendKey(mode) {
 /* ------------------------------------------------------------------------- */
 
 /**
- * Unsent text for each conversation, so switching chats or pressing "New chat"
- * does not throw away half-written prompts. Attachments are deliberately not
- * kept: their upload streams are aborted on a switch.
+ * Keep the File, abort handle and preview URL alive until removal or deletion.
  */
 const draftStash = new Map()
 
 function stashDraft() {
-  draftStash.set(chatStore.state.activeId ?? '__new__', chatStore.state.draft)
+  const { activeId, draft, attachments, knowledge, editingId, editDraft, documents, settings } = chatStore.state
+  draftStash.set(activeId, {
+    draft, attachments, editingId, editDraft, documents, selected: knowledge.selected,
+    thinking: settings.thinking, search: settings.search,
+  })
 }
 
 function restoreDraft(id) {
-  const key = id ?? '__new__'
-  if (!draftStash.has(key)) return
-  chatStore.set({ draft: draftStash.get(key) ?? '' })
+  const entry = draftStash.get(id)
+  draftStash.delete(id)
+  chatStore.set({
+    documents: entry?.documents ?? false,
+    settings: { ...chatStore.state.settings,
+      thinking: entry?.thinking ?? chatStore.state.bootData?.settings?.thinking ?? false,
+      search: entry?.search ?? chatStore.state.bootData?.settings?.search ?? false },
+    draft: entry?.draft ?? '', attachments: entry?.attachments ?? [],
+    editingId: entry?.editingId ?? null, editDraft: entry?.editDraft ?? '',
+    ...(id === null ? { knowledge: { ...chatStore.state.knowledge, selected: entry?.selected ?? [] } } : {}),
+  })
 }
 
 function forgetDraft(id) {
-  draftStash.delete(id ?? '__new__')
+  draftStash.delete(id)
 }
 
 /** Whether a saved key makes voice input usable, without reading the key. */
@@ -2335,6 +2473,12 @@ function pumpUploads() {
 }
 
 function updateAttachment(id, patch) {
+  for (const entry of draftStash.values()) {
+    const index = entry.attachments.findIndex(item => item.id === id)
+    if (index < 0) continue
+    entry.attachments[index] = { ...entry.attachments[index], ...patch }
+    return
+  }
   chatStore.set({
     attachments: chatStore.state.attachments.map(item => (item.id === id ? { ...item, ...patch } : item)),
   })
@@ -2381,7 +2525,7 @@ async function uploadAttachment(attachment, file, signal) {
       status: 'error',
       error: error instanceof Error ? error.message : String(error),
     })
-    if (code === 'AUTH_REQUIRED' || code === 'AUTH') {
+    if ((code === 'AUTH_REQUIRED' || code === 'AUTH') && chatStore.state.attachments.some(item => item.id === attachment.id)) {
       chatStore.set({ settingsOpen: true })
       chatStore.toast(tr('noAuthBody'), 'warning')
     }
@@ -2465,9 +2609,9 @@ function removeAttachment(id) {
   chatStore.set({ attachments: chatStore.state.attachments.filter(item => item.id !== id) })
 }
 
-/** Drop the active draft and abort uploads when the conversation changes. */
-function clearComposer() {
-  for (const attachment of chatStore.state.attachments) {
+function clearComposer(id) {
+  const entry = id === chatStore.state.activeId ? chatStore.state : draftStash.get(id)
+  for (const attachment of entry?.attachments ?? []) {
     attachment.controller?.abort()
     if (attachment.previewUrl && typeof URL.revokeObjectURL === 'function') {
       try {
@@ -2477,7 +2621,6 @@ function clearComposer() {
       }
     }
   }
-  chatStore.set({ draft: '', attachments: [] })
 }
 
 let pendingFrame = 0
@@ -2598,10 +2741,12 @@ function applyClientEvent(reply, event, indexes) {
  * (an edit or regeneration).
  */
 async function runTurnStream({
-  conversationId, payload, assistant, initialMessages, userId = null, restorePreStart,
+  conversationId, payload, assistant, initialMessages, userId = null, restorePreStart, prepare,
 }) {
   const controller = new AbortController()
+  if (deletedChats.has(conversationId) || chatStore.state.running[conversationId]) return
   const turn = {
+    jobId: Array.isArray(chatStore.state.bootData?.turns) ? uid() : '',
     controller,
     conversationId,
     assistantId: assistant.id,
@@ -2612,30 +2757,33 @@ async function runTurnStream({
   }
   conversationTurns.set(conversationId, turn)
   const activeAtStart = chatStore.state.activeId === conversationId
-  chatStore.set({
-    messages: activeAtStart ? initialMessages : chatStore.state.messages,
-    streaming: activeAtStart ? turn : chatStore.state.streaming,
-    stopping: false,
-    conversationError: '',
-  })
+  if (activeAtStart) {
+    conversationLoadSequence++
+    chatStore.set({ messages: initialMessages, streaming: turn, stopping: false, conversationError: '' })
+  }
+  flag('failures', conversationId, false)
   setRunning(conversationId, true)
-  if (activeAtStart) clearUnread(conversationId)
-  markSendInFlight(true)
+  clearUnread(conversationId)
   let current = assistant
   let started = false
   let finished = false
   const indexes = new Map()
   let frame = 0
-  const isActive = () => chatStore.state.activeId === conversationId
+  const isActive = () => chatStore.state.activeId === conversationId && !deletedChats.has(conversationId)
   const flush = () => {
     frame = 0
     if (!finished) replaceTurnAssistant(turn, current)
   }
   const schedule = () => {
-    if (frame !== 0) return
+    turn.latest = current
+    if (!isActive() || !chatStore.state.open || frame !== 0) return
     frame = requestAnimationFrame(flush)
   }
   const finish = () => {
+    if (deletedChats.has(conversationId)) {
+      finished = true
+      return
+    }
     if (frame !== 0) {
       cancelAnimationFrame(frame)
       frame = 0
@@ -2648,15 +2796,20 @@ async function runTurnStream({
     setRunning(conversationId, false)
     if (isActive()) {
       chatStore.set({ streaming: null, stopping: false })
-    } else {
-      markUnread(conversationId)
     }
+    if (current.status === 'error') flag('failures', conversationId, current.error?.message || tr('chatFailed'))
+    if (current.status === 'done' && (!isActive() || !chatStore.state.open)) markUnread(conversationId)
   }
   const restore = () => {
     // A pre-start failure belongs to the conversation that sent it. If the user
     // already switched away, never overwrite the newly visible conversation.
     finished = true
-    if (isActive() && typeof restorePreStart === 'function') restorePreStart()
+    if (deletedChats.has(conversationId)) return
+    if (isActive() || !payload.mode) restorePreStart?.()
+    else if (payload.mode === 'edit') {
+      const entry = draftStash.get(conversationId)
+      if (entry) Object.assign(entry, { editingId: payload.targetMessageId, editDraft: payload.text })
+    }
     if (conversationTurns.get(conversationId) === turn) conversationTurns.delete(conversationId)
     setRunning(conversationId, false)
     if (isActive()) chatStore.set({ streaming: null, stopping: false })
@@ -2666,11 +2819,31 @@ async function runTurnStream({
     const summary = chatStore.state.conversations.find(entry => entry.id === conversationId)
     if (summary) upsertSummary({ ...summary, title, ...(titleAuto === undefined ? {} : { titleAuto }) })
   }
+  let submitted = false
+  const recover = () => {
+    finished = true
+    conversationTurns.delete(conversationId)
+    observeTurn({ id: conversationId, jobId: turn.jobId, queued: turn.queued, restore: started ? null : restore })
+  }
   try {
+    if (prepare) await prepare()
+    if (turn.stopping || deletedChats.has(conversationId)) return restore()
+    submitted = true
+    if (turn.jobId) {
+      payload.jobId = turn.jobId
+      payload.detachQueue = true
+      payload.selectionSaved = true
+    }
     await streamChat(payload, {
       signal: controller.signal,
       onItem(item) {
+        if (finished || deletedChats.has(conversationId)) return
+        if (item.type === 'queued') {
+          turn.queued = true
+          return recover()
+        }
         if (item.type === 'start') {
+          flag('queued', conversationId, false)
           started = true
           const hostAssistantId = typeof item.assistantMessageId === 'string' && item.assistantMessageId !== ''
             ? item.assistantMessageId
@@ -2724,6 +2897,7 @@ async function runTurnStream({
                 'error',
               )
           finish()
+          if (!isActive() || !chatStore.state.open) return
           const recovered = recoverUnavailableModel(item.error)
           if (!recovered) chatStore.toast(info.text, 'error')
           if (info.action === 'settings') chatStore.set({ settingsOpen: true })
@@ -2737,12 +2911,15 @@ async function runTurnStream({
         }
       },
     })
+    if (!finished && turn.jobId) return recover()
     if (!finished) {
       current = settleArtifactBlocks({ ...current, status: 'stopped', updatedAt: Date.now() }, 'cancelled')
       finish()
     }
   } catch (error) {
-    if (controller.signal.aborted) {
+    if (finished || deletedChats.has(conversationId)) return
+    if (turn.jobId && submitted && (!error.status || error.status === 409 && error.payload?.code === 'BUSY')) return recover()
+    if (controller.signal.aborted || turn.stopping || error.payload?.code === 'ABORTED') {
       if (!started) {
         restore()
         return
@@ -2752,6 +2929,15 @@ async function runTurnStream({
     } else {
       const payloadInfo = error?.payload ?? { message: error instanceof Error ? error.message : String(error) }
       const info = friendlyError(payloadInfo, payloadInfo.message)
+      flag('failures', conversationId, info.text)
+      if (!isActive() || !chatStore.state.open) {
+        if (!started) restore()
+        else {
+          current = { ...current, status: 'error', error: payloadInfo }
+          finish()
+        }
+        return
+      }
       const recovered = recoverUnavailableModel(payloadInfo)
       if (!started) {
         restore()
@@ -2769,13 +2955,13 @@ async function runTurnStream({
     }
   } finally {
     if (!finished) finish()
-    markSendInFlight(false)
+    if (!observed.has(conversationId)) flag('queued', conversationId, false)
   }
 }
 
 async function sendMessage() {
   const state = chatStore.state
-  if (state.streaming !== null) return
+  if (state.streaming !== null || state.conversationLoading || state.conversationError) return
   if (state.boot !== 'ready') {
     void ensureBoot()
     return
@@ -2804,42 +2990,31 @@ async function sendMessage() {
     chatStore.toast(tr('modelUnsupportedImage'), 'warning')
     return
   }
-  if (sendInFlight) return
-  markSendInFlight(true)
-
+  const sequence = conversationLoadSequence
+  const artifactTurn = state.documents === true && state.bootData?.artifacts?.enabled === true
   let conversationId = state.activeId
-  try {
-    if (conversationId === null) conversationId = await createConversation()
-  } catch (error) {
-    markSendInFlight(false)
-    chatStore.toast(error instanceof Error ? error.message : String(error), 'error')
-    return
+  const restoreInput = () => {
+    const visible = conversationId === chatStore.state.activeId
+    const entry = visible ? chatStore.state : draftStash.get(conversationId)
+    const input = {
+      draft: [state.draft, entry?.draft].filter(Boolean).join('\n'),
+      attachments: [...sentAttachments, ...(entry?.attachments ?? [])],
+    }
+    if (visible) chatStore.set(input)
+    else draftStash.set(conversationId, { ...entry, ...input })
   }
-  if (chatStore.state.streaming !== null) {
-    markSendInFlight(false)
-    return
-  }
-  // Keep the local mirror in step with the selection this turn persists, so a
-  // switch away and back during the stream restores the same tags.
-  conversationKnowledge.set(conversationId, state.knowledge.selected)
-  const artifactTurn = state.documents === true && chatStore.state.bootData?.artifacts?.enabled === true
-  if (artifactTurn) {
-    // Chat's ordinary upload lives in the remote Files API, which Agent tools
-    // cannot read. Document mode copies the same files into the workspace first;
-    // a failure leaves the draft and attachments in the composer untouched.
-    const copies = sentAttachments.filter(item => item.file && artifactFileOf(item.name))
+  chatStore.set({ draft: '', attachments: [], editingId: null, editDraft: '',
+    focusRequest: state.focusRequest + 1 })
+  if (conversationId === null) {
     try {
-      for (const item of copies) await uploadArtifactAttachment(conversationId, item)
+      conversationId = await createConversation(sequence, state, choice)
     } catch (error) {
-      markSendInFlight(false)
-      chatStore.toast(
-        tr('artifactUploadFailed', { message: error instanceof Error ? error.message : String(error) }),
-        'error',
-      )
+      restoreInput()
+      chatStore.toast(error instanceof Error ? error.message : String(error), 'error')
       return
     }
   }
-
+  conversationKnowledge.set(conversationId, state.knowledge.selected)
   const now = Date.now()
   const userMessage = {
     id: uid(),
@@ -2857,19 +3032,15 @@ async function sendMessage() {
     createdAt: now,
   }
   const reply = makeReplyPlaceholder(state.settings, choice)
-  const previousMessages = chatStore.state.messages
+  const previousMessages = state.messages
   const messages = [...previousMessages, userMessage, reply]
-  chatStore.set({
-    draft: '',
-    attachments: [],
-    editingId: null,
-    editDraft: '',
-    focusRequest: chatStore.state.focusRequest + 1,
-  })
-  writeStored({ activeId: conversationId })
-  forgetDraft(state.activeId)
   await runTurnStream({
     conversationId,
+    prepare: artifactTurn ? async () => {
+      for (const item of sentAttachments) {
+        if (item.file && artifactFileOf(item.name)) await uploadArtifactAttachment(conversationId, item)
+      }
+    } : undefined,
     payload: {
       conversationId,
       text,
@@ -2889,18 +3060,15 @@ async function sendMessage() {
       // The Host never created the turn (auth, network or a rejected request):
       // pull the optimistic bubbles back and return text and files to the
       // composer instead of losing them.
-      chatStore.set({
-        messages: previousMessages,
-        draft: text,
-        attachments: sentAttachments,
-      })
+      restoreInput()
+      if (chatStore.state.activeId === conversationId) chatStore.set({ messages: previousMessages })
     },
   })
 }
 
 /** Open the inline editor for one historical user message. */
 function beginEditMessage(message) {
-  if (chatStore.state.streaming !== null || sendInFlight) {
+  if (chatStore.state.streaming !== null || chatStore.state.conversationLoading) {
     chatStore.toast(tr('waitStreaming'), 'warning')
     return
   }
@@ -2922,7 +3090,7 @@ async function saveEditedMessage() {
   const state = chatStore.state
   const id = state.editingId
   if (id === null) return
-  if (state.streaming !== null || sendInFlight) {
+  if (state.streaming !== null || chatStore.state.conversationLoading) {
     chatStore.toast(tr('waitStreaming'), 'warning')
     return
   }
@@ -2963,6 +3131,8 @@ async function saveEditedMessage() {
       files,
       thinking: reply.thinking,
       search: reply.search,
+      model: reply.model,
+      effort: reply.effort,
       locale: streamLocale(),
       knowledgeBaseIds: state.knowledge.selected,
     },
@@ -2980,7 +3150,7 @@ async function saveEditedMessage() {
 /** Regenerate one answer as a new sibling version under the same question. */
 async function regenerateMessage(message) {
   const state = chatStore.state
-  if (state.streaming !== null || sendInFlight) {
+  if (state.streaming !== null || chatStore.state.conversationLoading) {
     chatStore.toast(tr('waitStreaming'), 'warning')
     return
   }
@@ -3005,6 +3175,8 @@ async function regenerateMessage(message) {
       targetMessageId: message.id,
       thinking: reply.thinking,
       search: reply.search,
+      model: reply.model,
+      effort: reply.effort,
       locale: streamLocale(),
       knowledgeBaseIds: state.knowledge.selected,
     },
@@ -3018,7 +3190,7 @@ async function regenerateMessage(message) {
 /** Resume a cut-off answer from its visible text prefix. */
 async function continueMessage(message) {
   const state = chatStore.state
-  if (state.streaming !== null || sendInFlight) {
+  if (state.streaming !== null || chatStore.state.conversationLoading) {
     chatStore.toast(tr('waitStreaming'), 'warning')
     return
   }
@@ -3058,16 +3230,25 @@ async function continueMessage(message) {
   })
 }
 
-function stopStreaming() {
-  const streaming = chatStore.state.streaming
-  if (streaming === null) return
-  streaming.stopping = true
-  chatStore.set({ stopping: true })
+async function stopStreaming(id = chatStore.state.activeId) {
+  const turn = conversationTurns.get(id) ?? observed.get(id)
+  if (!turn || turn.stopping) return
+  turn.stopping = true
+  if (id === chatStore.state.activeId) chatStore.set({ stopping: true })
+  if (!turn.jobId) return turn.controller?.abort()
   try {
-    streaming.controller.abort()
-  } catch {
-    // Already aborted.
+    // A stop can overtake the original POST during connection setup.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if ((conversationTurns.get(id) ?? observed.get(id))?.jobId !== turn.jobId) return
+      const result = await hostJson('/api/deepseek-chat/conversation', { action: 'stop', id, jobId: turn.jobId })
+      if (result.stopped) return
+      await new Promise(resolve => setTimeout(resolve, 200))
+    }
+  } catch (error) {
+    if (id === chatStore.state.activeId) chatStore.toast(error.message, 'error')
   }
+  turn.stopping = false
+  if (chatStore.state.streaming?.jobId === turn.jobId) chatStore.set({ stopping: false })
 }
 
 function requestStop() {
@@ -4165,10 +4346,11 @@ async function toggleKnowledgeBase(id) {
       conversationId,
       ids: next,
     })
-    applyKnowledgePayload(data, conversationId)
+    if (conversationKnowledge.get(conversationId) === next) applyKnowledgePayload(data, conversationId)
   } catch (error) {
-    if (chatStore.state.activeId !== conversationId) return
+    if (conversationKnowledge.get(conversationId) !== next) return
     conversationKnowledge.set(conversationId, knowledge.selected)
+    if (chatStore.state.activeId !== conversationId) return
     chatStore.set(knowledgePatch({
       selected: knowledge.selected,
       error: tr('knowledgeLoadFailed', { message: knowledgeErrorMessage(error) }),
