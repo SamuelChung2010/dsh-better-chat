@@ -338,3 +338,17 @@ node tools/perf/print-summary.mjs .tmp/perf/results/baseline.summary.json
 - `docs/perf/fixed-after.json` / `.summary.json`：本分支修复后
 - `docs/perf/mount-baseline.json`、`docs/perf/mount-after.json`：挂载对比
 - 单键样本包含 `taskDelta`（输入→帧后任务）与组件计数；流式样本包含每个 chunk 的 store 写入与组件计数。
+
+
+## 后台生成期间的输入复验
+
+本机 Windows，DSH 0.3.0-rc.5 Web，隔离的 DSH_HOME 和无头 Chromium。通过真实 Chat 输入框启动生成，本地 SSE 测试服务每 45 毫秒发送一次文本增量。使用 `tools/perf/page-harness.js` 在前台载入 500 条合成消息，稳定后每隔约 35 毫秒输入一个字符。先测有后台任务的一组，结束后台任务后再测空闲对照。每组 50 次，以下为最后一轮。
+
+| 条件 | 输入事件到下一帧中位数 | P95 | 消息区 DOM 变更数 | 长任务数 |
+| --- | ---: | ---: | ---: | ---: |
+| 一个后台生成任务 | 4.3 ms | 7.3 ms | 0 | 0 |
+| 空闲 | 1.9 ms | 3.2 ms | 0 | 0 |
+
+本次测量观察的是输入到下一次动画帧回调的时间，不包含模型网络时延。DOM 观察范围为消息列表子树的文本和节点变更。两组样本都未触发历史区 DOM 更新，后台组 P95 比空闲组高 4.1 ms。该结果只代表本机本轮测量。
+
+同一隔离环境还验证了三个会话并行、切换 Agent、第四个任务排队、侧栏停止 B、C 收到模拟错误、A 刷新后继续并正常完成，以及运行中删除会话。另一次强制退出 Host 后重新打开会话，已保存的 1,140 个字符保留，状态为已停止。长回答在滚动到 342 px 后切走再返回，位置仍为 342 px。

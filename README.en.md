@@ -114,7 +114,7 @@ See the [user guide](docs/user-guide.md) for everyday workflows and [configurati
 - Voice input sends the current recording to the DeepSeek ASR endpoint when using an API key, or hands it off to the official DSH voice-input service when using that fallback. Audio is processed in browser memory only; it is not written to disk or saved in chat history.
 - DSH Better Chat is an independent plugin verified on DSH `0.3.0-rc.1`. The Windows and macOS desktop interfaces were checked on real devices. The Web UI has undergone limited performance testing. Full Web compatibility still needs verification.
 - Math support is a chat-focused LaTeX subset. Mermaid covers flowcharts, sequence diagrams, pie charts, and basic class diagrams; unsupported syntax falls back to source instead of failing.
-- Stop a running answer before switching conversations or editing messages. `deepseek-v4-pro` does not support image understanding.
+- Switch chats, start a new chat or return to Agent while replies run. Up to three conversations generate at once. Stop an individual reply from the sidebar before editing that conversation. `deepseek-v4-pro` does not support image understanding.
 - Voice input is non-streaming, up to 120 seconds / 8 MiB. Available microphones depend on which input devices the operating system exposes.
 - The first knowledge base version uses lightweight file-name and body matching, not embeddings or vector RAG. A scanned PDF with no text layer is reported as unreadable; there is no OCR.
 - The first mount of a 500-message dense conversation still takes about 3 seconds; that one-time cost is outside the typing path.
