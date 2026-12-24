@@ -301,3 +301,46 @@ test('a conversation without an explicit request follows its stored preference',
     assert.deepEqual(captured[0].body.output_config, { effort: 'low' })
   })
 })
+test('detached jobs isolate cancellation, overload, failure and completion', async () => {
+  await withService(async ({ service, routes }) => {
+    const chats = await Promise.all(Array.from({ length: 4 }, () => service.store.createConversation()))
+    const original = globalThis.fetch
+    const gates = []
+    globalThis.fetch = (url, init) => new Promise((resolve, reject) => {
+      gates.push(ok => resolve(ok ? original(url, init) : new Response('slow down', { status: 429 })))
+      init.signal.addEventListener('abort', () => reject(init.signal.reason))
+    })
+    const action = async body => (await routes.get('/api/deepseek-chat/conversation').fetch(
+      new Request('http://localhost/', { method: 'POST', body: JSON.stringify(body) })
+    )).json()
+    const submit = i => requestTurn(routes, chats[i].id, { jobId: String(i) })
+    const a = await submit(0)
+    const b = await submit(1)
+    const c = await submit(2)
+    await a.body.cancel()
+    const d = submit(3)
+    await new Promise(resolve => setImmediate(resolve))
+    try {
+      const { turns } = await action({ action: 'turns', id: chats[0].id })
+      assert.equal(turns.length, 4)
+      assert.equal(turns[0].message.status, 'streaming')
+      assert.equal(turns[3].queued, true)
+      assert.equal(gates.length, 3)
+      const stop = (i, jobId = String(i)) => action({ action: 'stop', id: chats[i].id, jobId })
+      assert.equal((await stop(1, 'old')).stopped, false)
+      await stop(3)
+      assert.equal((await d).status, 499)
+      await stop(1)
+      assert.match(await b.text(), /aborted/)
+      gates[2](false)
+      assert.match(await c.text(), /RATE_LIMIT/)
+      assert.ok(service.cooldownUntil > Date.now())
+      gates[0](true)
+      await Promise.all([...service.pending])
+      assert.deepEqual(chats.map(chat => chat.messages.at(-1)?.status), ['done', 'stopped', 'error', undefined])
+      assert.equal(service.active.size, 0)
+    } finally {
+      for (const release of gates) release(true)
+    }
+  })
+})
