@@ -12,6 +12,8 @@
 
 ![DSH Better Chat 界面演示](https://raw.githubusercontent.com/SamuelChung2010/dsh-better-chat/main/assets/dsh-better-chat-readme.gif)
 
+**v1.3.0**  支持后台生成。最多 3 个会话可以同时回答，切回 Agent 也能继续生成。[查看更新](CHANGELOG.md)
+
 ## 快速开始
 
 需要 Windows 或 macOS 桌面端的 **DeepSeek Harness `>=0.3.0-rc.1`**，以及已登录的 DeepSeek 账号或可用的 API Key。

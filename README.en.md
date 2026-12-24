@@ -12,6 +12,8 @@
 
 ![DSH Better Chat interface demo](https://raw.githubusercontent.com/SamuelChung2010/dsh-better-chat/main/assets/dsh-better-chat-readme.gif)
 
+**v1.3.0**  Up to three chats can generate replies at once, even while you work in Agent. [See changes](CHANGELOG.md)
+
 ## Quick start
 
 Requires **DeepSeek Harness `>=0.3.0-rc.1`** on Windows or macOS, and a signed-in DeepSeek account or API key.
