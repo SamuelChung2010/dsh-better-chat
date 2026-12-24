@@ -275,3 +275,24 @@ test('out-of-order chat creation preserves drafts, files, settings and foregroun
   assert.equal(store.state.unread.first, true)
   assert.equal(Object.keys(store.state.running).length, 0)
 })
+
+test('stopping a document copy restores its file and never starts the Agent', async () => {
+  const { chatActions: actions, chatStore: store } = captured
+  const file = { id: 'copy', status: 'ready', fileId: 'uploaded', name: 'notes.txt', file: {} }
+  store.set({ activeId: 'copy-chat', boot: 'ready', auth: { ready: true }, documents: true,
+    bootData: { turns: [], artifacts: { enabled: true } }, draft: 'edit', attachments: [file],
+    messages: [], streaming: null, conversationLoading: false, conversationError: '' })
+  const paths = []
+  sandbox.fetch = (url, init) => new Promise((resolve, reject) => {
+    paths.push(String(url))
+    init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true })
+  })
+  const pending = actions.sendMessage()
+  await actions.stopStreaming('copy-chat')
+  await pending
+  assert.equal(paths.length, 1)
+  assert.match(paths[0], /artifact\/upload/)
+  assert.equal(store.state.attachments[0], file)
+  assert.equal(store.state.draft, 'edit')
+  assert.equal(store.state.streaming, null)
+})

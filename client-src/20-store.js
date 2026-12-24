@@ -807,7 +807,7 @@ async function pollTurns() {
   observing = true
   while (observed.size) {
     await new Promise(resolve => setTimeout(resolve, 600))
-    const id = chatStore.state.activeId
+    const id = chatStore.state.open ? chatStore.state.activeId : null
     const snapshot = [...observed]
     try {
       const data = await hostJson('/api/deepseek-chat/conversation', { action: 'turns', id, jobs: snapshot.map(([, job]) => job.jobId) })
@@ -832,13 +832,16 @@ async function pollTurns() {
           continue
         }
         const rejected = data.rejected?.find(row => row.id === key && row.jobId === job.jobId)
-        if (rejected) {
+        const unconfirmed = job.restore && !data.accepted?.includes(job.jobId)
+        if (rejected || unconfirmed) {
           observed.delete(key)
           setRunning(key, false)
           flag('queued', key, false)
           job.restore?.()
           if (key === chatStore.state.activeId) chatStore.set({ streaming: null, stopping: false })
-          if (rejected.error.code !== 'ABORTED') flag('failures', key, rejected.error.message)
+          if (rejected?.error.code !== 'ABORTED') {
+            flag('failures', key, rejected?.error.message || tr('chatUnconfirmed'))
+          }
           continue
         }
         const result = await hostJson('/api/deepseek-chat/conversation', { action: 'get', id: key })
@@ -1045,7 +1048,7 @@ async function loadConversation(id, { quiet = false, focusMessageId = '' } = {})
     editDraft: '',
     messages: [],
     streaming: turn ?? (observed.has(id) ? { ...observed.get(id), conversationId: id } : null),
-    stopping: turn?.stopping === true,
+    stopping: (turn ?? observed.get(id))?.stopping === true,
     knowledge: {
       ...chatStore.state.knowledge,
       selected: conversationKnowledge.get(id) ?? [],
@@ -1368,6 +1371,7 @@ function requestDeleteConversation(id, title) {
           deletedChats.add(id)
           threadPositions.delete(id)
           conversationKnowledge.delete(id)
+          if (conversationTurns.get(id)?.preparing) conversationTurns.get(id).controller.abort()
           conversationTurns.delete(id)
           observed.delete(id)
           setRunning(id, false)
@@ -1798,10 +1802,11 @@ function artifactConversationId(conversationId) {
 }
 
 /** Store one attachment's bytes in the document workspace before the task. */
-async function uploadArtifactAttachment(conversationId, item) {
+async function uploadArtifactAttachment(conversationId, item, signal) {
   const response = await hostFetch(
     `/api/deepseek-chat/artifact/upload?conversationId=${encodeURIComponent(conversationId)}`,
     {
+      signal,
       method: 'POST',
       headers: {
         'content-type': 'application/octet-stream',
@@ -2823,10 +2828,15 @@ async function runTurnStream({
   const recover = () => {
     finished = true
     conversationTurns.delete(conversationId)
-    observeTurn({ id: conversationId, jobId: turn.jobId, queued: turn.queued, restore: started ? null : restore })
+    observeTurn({ id: conversationId, jobId: turn.jobId, queued: turn.queued,
+      stopping: turn.stopping, restore: started ? null : restore })
   }
   try {
-    if (prepare) await prepare()
+    if (prepare) {
+      turn.preparing = true
+      await prepare(controller.signal)
+      turn.preparing = false
+    }
     if (turn.stopping || deletedChats.has(conversationId)) return restore()
     submitted = true
     if (turn.jobId) {
@@ -2911,14 +2921,16 @@ async function runTurnStream({
         }
       },
     })
-    if (!finished && turn.jobId) return recover()
+    if (!finished && turn.jobId && !deletedChats.has(conversationId)) return recover()
     if (!finished) {
       current = settleArtifactBlocks({ ...current, status: 'stopped', updatedAt: Date.now() }, 'cancelled')
       finish()
     }
   } catch (error) {
     if (finished || deletedChats.has(conversationId)) return
-    if (turn.jobId && submitted && (!error.status || error.status === 409 && error.payload?.code === 'BUSY')) return recover()
+    if (turn.jobId && submitted && (!error.status || error.status === 409 && error.payload?.code === 'BUSY')) {
+      return recover()
+    }
     if (controller.signal.aborted || turn.stopping || error.payload?.code === 'ABORTED') {
       if (!started) {
         restore()
@@ -3036,9 +3048,9 @@ async function sendMessage() {
   const messages = [...previousMessages, userMessage, reply]
   await runTurnStream({
     conversationId,
-    prepare: artifactTurn ? async () => {
+    prepare: artifactTurn ? async signal => {
       for (const item of sentAttachments) {
-        if (item.file && artifactFileOf(item.name)) await uploadArtifactAttachment(conversationId, item)
+        if (item.file && artifactFileOf(item.name)) await uploadArtifactAttachment(conversationId, item, signal)
       }
     } : undefined,
     payload: {
@@ -3235,7 +3247,7 @@ async function stopStreaming(id = chatStore.state.activeId) {
   if (!turn || turn.stopping) return
   turn.stopping = true
   if (id === chatStore.state.activeId) chatStore.set({ stopping: true })
-  if (!turn.jobId) return turn.controller?.abort()
+  if (!turn.jobId || turn.preparing) return turn.controller?.abort()
   try {
     // A stop can overtake the original POST during connection setup.
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -3248,6 +3260,8 @@ async function stopStreaming(id = chatStore.state.activeId) {
     if (id === chatStore.state.activeId) chatStore.toast(error.message, 'error')
   }
   turn.stopping = false
+  const current = observed.get(id)
+  if (current?.jobId === turn.jobId) current.stopping = false
   if (chatStore.state.streaming?.jobId === turn.jobId) chatStore.set({ stopping: false })
 }
 

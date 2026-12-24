@@ -356,3 +356,21 @@ test('detached jobs isolate cancellation, overload, failure and completion', asy
     }
   })
 })
+
+
+test('terminal save failures never acknowledge completion or replay an accepted job', async () => {
+  await withService(async ({ service, routes, captured }) => {
+    const chat = await service.store.createConversation()
+    const replace = service.store.replaceMessage.bind(service.store)
+    service.store.replaceMessage = (id, message) => message.status === 'done'
+      ? Promise.reject(new Error('disk full'))
+      : replace(id, message)
+    const body = { jobId: 'save-failure' }
+    const response = await requestTurn(routes, chat.id, body)
+    const text = await response.text()
+    assert.match(text, /SAVE_FAILED/)
+    assert.equal(chat.messages.at(-1).status, 'error')
+    assert.equal((await requestTurn(routes, chat.id, body)).status, 409)
+    assert.equal(captured.length, 1)
+  })
+})
