@@ -379,3 +379,57 @@ test('marks imported conversations as memory-analyzed without touching their mes
     await fs.rm(dir, { recursive: true, force: true })
   }
 })
+
+test('changes made before a queued write starts share it', async (t) => {
+  const { dir, store } = await tempStore()
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const writeNow = store.writeNow.bind(store)
+  let writes = 0
+  store.writeNow = () => {
+    writes += 1
+    return writeNow()
+  }
+  const created = await Promise.all(Array.from({ length: 12 }, () => store.createConversation()))
+  assert.equal(writes, 1, 'twelve changes in one tick need one rewrite')
+  const saved = JSON.parse(await fs.readFile(store.file, 'utf8'))
+  assert.equal(saved.conversations.length, created.length)
+})
+
+test('a change made during a running write is saved by the next one', async (t) => {
+  const { dir, store } = await tempStore()
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const conversation = await store.createConversation()
+  const writeNow = store.writeNow.bind(store)
+  let writes = 0
+  let started
+  let release
+  const running = new Promise(resolve => { started = resolve })
+  const gate = new Promise(resolve => { release = resolve })
+  store.writeNow = () => {
+    writes += 1
+    const result = writeNow()
+    if (writes > 1) return result
+    started()
+    return gate.then(() => result)
+  }
+  const first = store.renameConversation(conversation.id, 'before')
+  await running
+  const late = store.renameConversation(conversation.id, 'after')
+  release()
+  await Promise.all([first, late])
+  assert.equal(writes, 2)
+  const saved = JSON.parse(await fs.readFile(store.file, 'utf8'))
+  assert.equal(saved.conversations[0].title, 'after')
+})
+
+test('every caller sharing a failed write sees the failure', async (t) => {
+  const { dir, store } = await tempStore()
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  const writeNow = store.writeNow.bind(store)
+  store.writeNow = async () => { throw new Error('disk full') }
+  const results = await Promise.allSettled([store.save(), store.save()])
+  assert.deepEqual(results.map(result => result.status), ['rejected', 'rejected'])
+  store.writeNow = writeNow
+  await store.save()
+  assert.equal(JSON.parse(await fs.readFile(store.file, 'utf8')).version, store.state.version)
+})
