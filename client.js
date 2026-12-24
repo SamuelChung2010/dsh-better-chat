@@ -13442,7 +13442,7 @@ function ConversationItem({ conversation, active, renaming, onOpen, onRename, on
   }
   const title = conversation.title || t('newChatTitle')
   return h('div', {
-    className: cx('dsc-chat-item', active && 'is-active', conversation.pinned && 'is-pinned'),
+    className: cx('dsc-chat-item', active && 'is-active', running && 'has-task', conversation.pinned && 'is-pinned'),
     title,
     onContextMenu: (event) => {
       event.preventDefault()
@@ -13465,14 +13465,22 @@ function ConversationItem({ conversation, active, renaming, onOpen, onRename, on
         : unread
           ? h('span', { className: 'dsc-chat-item-unread', title: t('chatUnread'), 'aria-label': t('chatUnread') })
           : null,
-      h('span', { className: 'dsc-chat-item-time' }, relativeTime(conversation.updatedAt, t)),
+      running ? null : h('span', { className: 'dsc-chat-item-time' }, relativeTime(conversation.updatedAt, t)),
     ),
     running ? h('button', {
       type: 'button', className: 'dsc-chat-item-running',
       title: (queued ? t('chatQueued') : t('chatRunning')) + ' · ' + t('stop'),
       'aria-label': t('stop') + ' ' + title,
       onClick: () => void chatActions.stopStreaming(conversation.id),
-    }, queued ? '…' : h(Spinner, { size: 12 })) : null,
+    },
+      queued
+        ? h(IconBase, { size: 16 },
+            h('circle', { cx: 12, cy: 12, r: 9 }),
+            h('path', { d: 'M12 7v5l3 2' }))
+        : h(IconBase, { size: 16, className: 'dsc-turn-ring', strokeWidth: 2.5 },
+            h('circle', { cx: 12, cy: 12, r: 9, opacity: 0.22 }),
+            h('path', { d: 'M12 3a9 9 0 0 1 9 9' })),
+    ) : null,
     h('button', {
       type: 'button', className: 'dsc-chat-item-more', title: t('moreActions'), 'aria-label': t('moreActions'),
       onClick: (event) => {
@@ -18619,13 +18627,44 @@ html[data-platform='darwin'] .dsc-sidebar-brand button { -webkit-app-region: no-
 .dsc-chat-item.is-active .dsc-chat-item-title { font-weight: 550; }
 .dsc-chat-failure { color: var(--dsc-error); }
 .dsc-chat-activity { display: inline-flex; margin-inline-start: 4px; align-items: center; }
-.dsc-chat-item-running:hover { background: var(--dsc-hover); }
-.dsc-chat-item-running:hover > * { display: none; }
-.dsc-chat-item-running:hover::before { content: ""; width: 9px; height: 9px; background: currentColor; border-radius: 2px; }
-.dsc-chat-item-running { width: 24px; height: 24px; border-radius: 6px; justify-content: center; flex: none; display: inline-flex; align-items: center; color: var(--dsc-link); }
+/* Keep both hit targets in the row flow while a task owns the time slot. */
+.dsc-chat-item.has-task { gap: 2px; }
+.dsc-chat-item-running {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--dsc-muted);
+  cursor: pointer;
+}
+.dsc-chat-item-running .dsc-turn-ring { color: var(--dsc-link); animation: dsc-spin 1.15s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .dsc-chat-item-running .dsc-turn-ring { animation: none; }
+}
+.dsc-chat-item-running:is(:hover, :focus-visible) { background: var(--dsc-hover); color: var(--dsc-text); }
+.dsc-chat-item-running:is(:hover, :focus-visible) > svg { display: none; }
+.dsc-chat-item-running:is(:hover, :focus-visible)::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  background: currentColor;
+  border-radius: 2px;
+}
+.dsc-chat-item-running + .dsc-chat-item-more {
+  position: static;
+  transform: none;
+  flex: none;
+  display: inline-flex;
+}
 .dsc-chat-item-unread { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--dsc-link); }
 .dsc-chat-item-time { flex: none; font-size: 11px; color: var(--dsc-muted); }
-/* One hover action per row: everything else lives in its "···" menu. */
+/* Idle rows swap the timestamp for the menu on hover. */
 .dsc-chat-item-more {
   position: absolute;
   right: 5px;
@@ -18639,7 +18678,7 @@ html[data-platform='darwin'] .dsc-sidebar-brand button { -webkit-app-region: no-
   padding: 0;
   border: 0;
   border-radius: 6px;
-  background: var(--dsc-sidebar);
+  background: transparent;
   color: var(--dsc-muted);
 }
 .dsc-chat-item-more:hover { background: var(--dsc-hover); color: var(--dsc-text); }

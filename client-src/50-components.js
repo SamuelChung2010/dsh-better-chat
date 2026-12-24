@@ -1489,7 +1489,7 @@ function ConversationItem({ conversation, active, renaming, onOpen, onRename, on
   }
   const title = conversation.title || t('newChatTitle')
   return h('div', {
-    className: cx('dsc-chat-item', active && 'is-active', conversation.pinned && 'is-pinned'),
+    className: cx('dsc-chat-item', active && 'is-active', running && 'has-task', conversation.pinned && 'is-pinned'),
     title,
     onContextMenu: (event) => {
       event.preventDefault()
@@ -1512,14 +1512,22 @@ function ConversationItem({ conversation, active, renaming, onOpen, onRename, on
         : unread
           ? h('span', { className: 'dsc-chat-item-unread', title: t('chatUnread'), 'aria-label': t('chatUnread') })
           : null,
-      h('span', { className: 'dsc-chat-item-time' }, relativeTime(conversation.updatedAt, t)),
+      running ? null : h('span', { className: 'dsc-chat-item-time' }, relativeTime(conversation.updatedAt, t)),
     ),
     running ? h('button', {
       type: 'button', className: 'dsc-chat-item-running',
       title: (queued ? t('chatQueued') : t('chatRunning')) + ' · ' + t('stop'),
       'aria-label': t('stop') + ' ' + title,
       onClick: () => void chatActions.stopStreaming(conversation.id),
-    }, queued ? '…' : h(Spinner, { size: 12 })) : null,
+    },
+      queued
+        ? h(IconBase, { size: 16 },
+            h('circle', { cx: 12, cy: 12, r: 9 }),
+            h('path', { d: 'M12 7v5l3 2' }))
+        : h(IconBase, { size: 16, className: 'dsc-turn-ring', strokeWidth: 2.5 },
+            h('circle', { cx: 12, cy: 12, r: 9, opacity: 0.22 }),
+            h('path', { d: 'M12 3a9 9 0 0 1 9 9' })),
+    ) : null,
     h('button', {
       type: 'button', className: 'dsc-chat-item-more', title: t('moreActions'), 'aria-label': t('moreActions'),
       onClick: (event) => {
