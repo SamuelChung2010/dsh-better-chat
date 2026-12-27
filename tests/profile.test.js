@@ -22,9 +22,11 @@ function createService(get) {
   return new ChatService(ctx, {})
 }
 
-function account(getProfile, tokenSource = () => 'test-token') {
+function account(getProfile, credentialSource = () => 'stored-credential') {
   return {
-    resolveToken: async () => tokenSource(),
+    async getState() {
+      return { status: credentialSource() === undefined ? 'signed-out' : 'credential-stored' }
+    },
     getProfile,
   }
 }

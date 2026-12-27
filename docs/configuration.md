@@ -8,11 +8,13 @@ Chat 模式不会把 API Key 写进代码、`state.json` 或浏览器存储。�
 
 1. Chat 设置中保存的 API Key（保存在 DSH 凭证库，键名 `DEEPSEEK_CHAT_API_KEY`）
 2. DSH 凭证库 / 环境变量中的 `DEEPSEEK_API_KEY`
-3. DSH 已登录的 DeepSeek 账号令牌（`ctx.deepseekAccount`，通过 `x-dsh-auth-token` 发送）
+3. DSH 已登录的 DeepSeek 账号（由 DSH Host 授权并释放当次请求凭据）
 
 在 **Chat 设置 → 认证** 中可以强制选择 **DSH 账号** 或 **API Key**。API Key 只在 Host 进程内使用，不发送到浏览器；设置页只显示是否已配置。
 
-DSH 0.3.0 起，模型与文件请求优先通过 `ctx.deepseekAuth` 授权：Chat 把目标地址、部署来源与 `x-api-key` 头交给该服务，由它按当前路由选择账号或 API Key，并把凭据绑定到对应部署。没有该服务的旧版 DSH 会走上面的本地解析顺序；两条路径的优先级一致。
+DSH 0.3.0 起，模型、文件与朗读请求优先通过 `ctx.deepseekAuth.authorize()` 授权：Chat 把目标地址、部署来源与请求头要求交给该服务，由它按当前路由选择账号或 API Key，并把凭据绑定到对应部署。设置页通过 `deepseekAuth.candidates()` 返回的账号候选项 `configured()` 判断账号是否可用，不会读取或返回令牌。
+
+需要直接取得账号请求凭据时，插件使用 `deepseekAccount.resolveRequestCredential(url)`，并原样使用 Host 返回的请求头；Host 拒绝凭据或用户登出时，由对应回调与撤销信号结束请求。插件不直接读取账号凭据，也不自行拼接账号鉴权头。兼容回退会使用 `deepseekAccount.getState()` 判断登录状态；没有相应服务的旧版 DSH 继续使用上面的本地 API Key 解析顺序，三种认证模式与优先级保持一致。
 
 语音输入优先使用上面的第 1、2 项：配置了 API Key 时，录音直接发送到 DeepSeek 语音识别接口（Bearer API Key）。没有 API Key 时，如果当前 DSH 组成启用了官方语音输入（`ctx.speechToText`，即实验性 voice-input bundle），录音会交给该服务识别，因此可以使用 DSH 账号登录或已准备好的本地模型；该 bundle 默认未启用。两者都不可用时，麦克风会提示需要 API Key。
 

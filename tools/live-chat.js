@@ -30,7 +30,15 @@ const ctx = {
       }
     }
     if (name === 'deepseekAccount') {
-      return { async resolveToken() { return token } }
+      return {
+        async resolveRequestCredential() {
+          return {
+            headers: { 'x-dsh-auth-token': token },
+            revoked: new AbortController().signal,
+            reject: async () => {},
+          }
+        },
+      }
     }
     return undefined
   },

@@ -169,6 +169,161 @@ test('bootstrap advertises workspace creation only when the registry can create'
   assert.equal(unavailable.handoff.workspaceCreate, false)
 })
 
+test('lists DSH 0.4 workspaces through environments and isolates a broken workspace', () => {
+  const calls = []
+  const registry = {
+    list() {
+      return [
+        { id: 'ws-main', title: 'Main', defaultEnvironmentId: 'env-main' },
+        { id: 'ws-broken', title: 'Broken', defaultEnvironmentId: 'env-broken' },
+        { id: 'ws-missing', title: 'Missing', defaultEnvironmentId: 'env-missing' },
+        { id: 'ws-legacy', title: 'Legacy', path: 'D:/Legacy' },
+      ]
+    },
+    environments: {
+      mainDirectory(id) {
+        calls.push(id)
+        if (id === 'env-main') return 'D:/Main'
+        if (id === 'env-broken') throw new Error('environment is unreadable')
+        return undefined
+      },
+    },
+  }
+  const service = new ChatService(contextWith(registry), {})
+  assert.deepEqual(service.listWorkspaces(), [
+    { id: 'ws-main', title: 'Main', path: 'D:/Main' },
+    { id: 'ws-broken', title: 'Broken', path: undefined },
+    { id: 'ws-missing', title: 'Missing', path: undefined },
+    { id: 'ws-legacy', title: 'Legacy', path: 'D:/Legacy' },
+  ])
+  assert.deepEqual(calls, ['env-main', 'env-broken', 'env-missing'])
+})
+
+test('lists DSH 0.3 workspaces from path when environments are absent or unreadable', () => {
+  const legacy = {
+    list() {
+      return [
+        { id: 'ws-old', title: 'Old', path: 'D:/Old' },
+        { id: 'ws-no-path', title: 'No path' },
+      ]
+    },
+  }
+  assert.deepEqual(new ChatService(contextWith(legacy), {}).listWorkspaces(), [
+    { id: 'ws-old', title: 'Old', path: 'D:/Old' },
+    { id: 'ws-no-path', title: 'No path', path: undefined },
+  ])
+
+  const throwing = {
+    list: () => [{ id: 'ws-old', title: 'Old', path: 'D:/Old' }],
+  }
+  Object.defineProperty(throwing, 'environments', {
+    get() { throw new Error('environment service unavailable') },
+  })
+  assert.deepEqual(new ChatService(contextWith(throwing), {}).listWorkspaces(), [
+    { id: 'ws-old', title: 'Old', path: 'D:/Old' },
+  ])
+})
+
+test('registers and returns a DSH 0.4 workspace main directory', async (t) => {
+  const root = await temporaryRoot(t)
+  const target = path.join(root, 'env-project')
+  const calls = []
+  const environments = new Map([['env-new', target]])
+  const registry = {
+    environments: {
+      mainDirectory(id) {
+        calls.push(['mainDirectory', id])
+        return environments.get(id)
+      },
+    },
+    async resolveByPath(value) {
+      calls.push(['resolveByPath', value])
+      return undefined
+    },
+    async create(value, title) {
+      calls.push(['create', value, title])
+      return { id: 'ws-env', title: title ?? path.basename(value), defaultEnvironmentId: 'env-new' }
+    },
+    list() { return [] },
+  }
+  const service = new ChatService(contextWith(registry), {})
+  const value = await service.createWorkspace(workspaceRequest({ path: target }))
+  assert.deepEqual(value.workspace, { id: 'ws-env', title: 'env-project', path: target })
+  assert.equal(value.created.directory, true)
+  assert.equal(value.created.workspace, true)
+  assert.deepEqual(calls, [
+    ['resolveByPath', target],
+    ['create', target, undefined],
+    ['mainDirectory', 'env-new'],
+  ])
+})
+
+test('detects duplicate DSH 0.4 registrations by id and environment directory', async (t) => {
+  const root = await temporaryRoot(t)
+  const target = path.join(root, 'owned')
+  await mkdir(target)
+  const existing = { id: 'ws-owned', title: '既有工作区', defaultEnvironmentId: 'env-owned' }
+  const calls = []
+  const registry = {
+    environments: {
+      mainDirectory(id) {
+        calls.push(['mainDirectory', id])
+        return target
+      },
+    },
+    async resolveByPath(value) {
+      calls.push(['resolveByPath', value])
+      return existing
+    },
+    async create(value, title) {
+      calls.push(['create', value, title])
+      return existing
+    },
+    list() { return [existing] },
+  }
+  const service = new ChatService(contextWith(registry), {})
+  const value = await service.createWorkspace(workspaceRequest({ path: target, title: '新名字' }))
+  assert.equal(value.created.workspace, false)
+  assert.equal(value.workspace.id, 'ws-owned')
+  assert.equal(value.workspace.title, '既有工作区')
+  assert.equal(value.workspace.path, target)
+  assert.deepEqual(calls, [
+    ['resolveByPath', target],
+    ['create', target, '新名字'],
+    ['mainDirectory', 'env-owned'],
+  ])
+})
+
+test('duplicate lookup uses the environment directory when resolveByPath is absent', async (t) => {
+  const root = await temporaryRoot(t)
+  const target = path.join(root, 'owned-legacy-registry')
+  await mkdir(target)
+  const existing = { id: 'ws-owned', title: '已有', defaultEnvironmentId: 'env-owned' }
+  const calls = []
+  const registry = {
+    environments: {
+      mainDirectory(id) {
+        calls.push(['mainDirectory', id])
+        return target
+      },
+    },
+    async create(value, title) {
+      calls.push(['create', value, title])
+      return existing
+    },
+    list() { return [existing] },
+  }
+  const service = new ChatService(contextWith(registry), {})
+  const value = await service.createWorkspace(workspaceRequest({ path: target }))
+  assert.equal(value.created.workspace, false)
+  assert.equal(value.workspace.path, target)
+  assert.deepEqual(calls, [
+    ['mainDirectory', 'env-owned'],
+    ['create', target, undefined],
+    ['mainDirectory', 'env-owned'],
+  ])
+})
+
 test('creates the Agent session in the confirmed workspace with the brief as its first prompt', async () => {
   const calls = []
   const controller = {

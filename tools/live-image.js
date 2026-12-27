@@ -17,7 +17,17 @@ const ctx = {
     if (name === 'credentials') {
       return { async resolve() { return undefined }, async describe() { return { configured: false } }, async set() {}, async unset() {} }
     }
-    if (name === 'deepseekAccount') return { async resolveToken() { return token } }
+    if (name === 'deepseekAccount') {
+      return {
+        async resolveRequestCredential() {
+          return {
+            headers: { 'x-dsh-auth-token': token },
+            revoked: new AbortController().signal,
+            reject: async () => {},
+          }
+        },
+      }
+    }
     return undefined
   },
   connection: { fetch: { register() { return async () => {} } } },

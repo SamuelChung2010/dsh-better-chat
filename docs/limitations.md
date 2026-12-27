@@ -1,10 +1,10 @@
 # 已知限制
 
-DSH Better Chat 已发布 v1.2.0 正式版。本文列出兼容性、功能边界、性能测试范围和数据限制；安装与使用见 [README](../README.md) 和 [用户指南](user-guide.md)。
+DSH Better Chat 已发布 v1.3.1 正式版。本文列出兼容性、功能边界、性能测试范围和数据限制；安装与使用见 [README](../README.md) 和 [用户指南](user-guide.md)。
 
 ## 兼容性与平台
 
-- 本版本在 **DeepSeek Harness 0.3.0-rc.1** 上验证：Windows Desktop 与 macOS 的界面修复均已实机核对；`engines.dsh` 声明为 `>=0.3.0-rc.1`。
+- 本版本在 **DeepSeek Harness 0.4.0-rc.1** 上核对了工作区与账号鉴权接口，并保留 DSH 0.3 的兼容回退；`engines.dsh` 声明为 `>=0.3.0-rc.1`，未增加上限。此前版本的 Windows 与 macOS 桌面界面已在实机核对。
 - **Web 端尚未验证**；浏览器首次加载或插件更新后可能提示刷新。
 - 性能基准只在 Windows 11 + Chrome 158 headless 上完成；macOS、Electron 桌面窗口内的绝对延迟未单独测量。
 - 本插件不是 DeepSeek 官方产品，也不代表 DeepSeek 的官方推荐或支持。

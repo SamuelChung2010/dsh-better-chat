@@ -12,7 +12,7 @@
 
 ![DSH Better Chat 界面演示](https://raw.githubusercontent.com/SamuelChung2010/dsh-better-chat/main/assets/dsh-better-chat-readme.gif)
 
-**v1.3.0**  支持后台生成。最多 3 个会话可以同时回答，切回 Agent 也能继续生成。[查看更新](CHANGELOG.md)
+**v1.3.1**  适配 DSH 0.4.0-rc.1 的工作区与账号鉴权接口，继续支持后台生成。[查看更新](CHANGELOG.md)
 
 ## 快速开始
 
@@ -103,9 +103,9 @@ dsh plugin add github:SamuelChung2010/dsh-better-chat
 
 1. Chat 设置中保存的 API Key（`DEEPSEEK_CHAT_API_KEY`）
 2. DSH 凭证库 / 环境变量中的 `DEEPSEEK_API_KEY`
-3. 已登录的 DeepSeek 账号令牌
+3. 已登录的 DeepSeek 账号（由 DSH Host 授权并提供当次请求凭据）
 
-API Key 只在 DSH Host 进程中使用，不会发送到浏览器。输入框默认 Enter 发送、Shift + Enter 换行，可在设置中改为 Ctrl + Enter 发送；中文/日文输入法组合文字时 Enter 只确认候选，不会误发。语音输入的认证方式另见[配置说明](docs/configuration.md#认证)。
+API Key 与账号凭据只在 DSH Host 进程中使用，不会发送到浏览器。输入框默认 Enter 发送、Shift + Enter 换行，可在设置中改为 Ctrl + Enter 发送；中文/日文输入法组合文字时 Enter 只确认候选，不会误发。语音输入的认证方式另见[配置说明](docs/configuration.md#认证)。
 
 更多操作见 [用户指南](docs/user-guide.md)，认证与配置细节见 [配置说明](docs/configuration.md)。
 
@@ -114,7 +114,7 @@ API Key 只在 DSH Host 进程中使用，不会发送到浏览器。输入框�
 - 聊天历史、长期记忆、导入暂存与图片都保存在本机 `$DSH_HOME/deepseek-chat/`；知识库配置保存在同目录的 `knowledge.json`，知识库原始文件保持原位。导入 ZIP 不上传。聊天、联网搜索、文件解析和记忆提取会按需调用 DeepSeek API，可能产生用量费用。
 - 知识库检索与文本提取在本机完成；只有命中的必要片段会作为当前提问的上下文发送给当前模型，界面会在回答下方列出实际使用的文件。
 - 使用 API Key 时，语音输入会把当次录音发送给 DeepSeek ASR 接口；走回退路径时，录音交给 DSH 官方语音输入服务；录音只在浏览器内存中处理，不写入磁盘，也不会保存到聊天历史。
-- DSH Better Chat 不是 DeepSeek 官方产品。当前在 DSH `0.3.0-rc.1` 上验证，Windows 与 macOS 桌面界面已实机核对。Web 端已完成部分性能测试，完整兼容性仍待验证。
+- DSH Better Chat 不是 DeepSeek 官方产品。当前已核对 DSH `0.4.0-rc.1` 的工作区与账号鉴权接口，并保持 DSH `>=0.3.0-rc.1` 兼容；此前版本的 Windows 与 macOS 桌面界面已实机核对。Web 端已完成部分性能测试，完整兼容性仍待验证。
 - 数学公式是面向聊天的 LaTeX 子集；Mermaid 支持流程图、时序图、饼图和基础类图；更复杂的语法会回退为源码而不是报错。
 - 生成时可以切换会话、新建对话或回到 Agent。最多同时生成 3 个回答，可在侧栏单独停止。编辑同一会话的消息前须先结束该会话的生成。`deepseek-v4-pro` 不支持图片理解。
 - 语音输入为单次非流式识别，最长 120 秒 / 8 MiB；可用麦克风取决于操作系统是否识别该设备。

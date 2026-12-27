@@ -4,7 +4,7 @@ import {
   ApiError, authSnapshot, isImageFile, normalizeBaseURL, resolveAuth, streamMessage, uploadFile, uploadPurpose,
 } from '../lib/api.js'
 
-function contextWith({ chatKey, dshKey, accountToken } = {}) {
+function contextWith({ chatKey, dshKey, accountHeaders } = {}) {
   const values = {
     DEEPSEEK_CHAT_API_KEY: chatKey,
     DEEPSEEK_API_KEY: dshKey,
@@ -25,7 +25,16 @@ function contextWith({ chatKey, dshKey, accountToken } = {}) {
         }
       }
       if (name === 'deepseekAccount') {
-        return { async resolveToken() { return accountToken } }
+        return {
+          async resolveRequestCredential() {
+            if (accountHeaders === undefined) return undefined
+            return {
+              headers: accountHeaders,
+              revoked: new AbortController().signal,
+              reject: async () => {},
+            }
+          },
+        }
       }
       return undefined
     },
@@ -46,14 +55,15 @@ test('normalizes API roots and file purposes', () => {
 })
 
 test('resolves auth in order: chat key, DSH key, account', async () => {
-  const chat = await resolveAuth(contextWith({ chatKey: 'sk-chat', dshKey: 'sk-dsh', accountToken: 'tok' }), settings())
+  const accountHeaders = { 'x-dsh-auth-token': 'tok' }
+  const chat = await resolveAuth(contextWith({ chatKey: 'sk-chat', dshKey: 'sk-dsh', accountHeaders }), settings())
   assert.equal(chat.source, 'chat-key')
   assert.deepEqual(chat.headers, { 'x-api-key': 'sk-chat' })
 
-  const dsh = await resolveAuth(contextWith({ dshKey: 'sk-dsh', accountToken: 'tok' }), settings())
+  const dsh = await resolveAuth(contextWith({ dshKey: 'sk-dsh', accountHeaders }), settings())
   assert.equal(dsh.source, 'dsh-key')
 
-  const account = await resolveAuth(contextWith({ accountToken: 'tok' }), settings())
+  const account = await resolveAuth(contextWith({ accountHeaders }), settings())
   assert.equal(account.source, 'account')
   assert.deepEqual(account.headers, { 'x-dsh-auth-token': 'tok' })
 
@@ -64,8 +74,9 @@ test('resolves auth in order: chat key, DSH key, account', async () => {
 })
 
 test('honors explicit auth modes and reports auth state', async () => {
+  const accountHeaders = { 'x-dsh-auth-token': 'tok' }
   const accountOnly = await resolveAuth(
-    contextWith({ chatKey: 'sk-chat', accountToken: 'tok' }),
+    contextWith({ chatKey: 'sk-chat', accountHeaders }),
     settings({ authMode: 'account' }),
   )
   assert.equal(accountOnly.source, 'account')
@@ -74,10 +85,10 @@ test('honors explicit auth modes and reports auth state', async () => {
     error => error.code === 'AUTH_REQUIRED',
   )
   await assert.rejects(
-    resolveAuth(contextWith({ accountToken: 'tok' }), settings({ authMode: 'api-key' })),
+    resolveAuth(contextWith({ accountHeaders }), settings({ authMode: 'api-key' })),
     error => error.code === 'AUTH_REQUIRED',
   )
-  const snapshot = await authSnapshot(contextWith({ dshKey: 'sk-dsh', accountToken: 'tok' }), settings())
+  const snapshot = await authSnapshot(contextWith({ dshKey: 'sk-dsh', accountHeaders }), settings())
   assert.equal(snapshot.ready, true)
   assert.equal(snapshot.source, 'dsh-key')
   assert.equal(snapshot.accountSignedIn, true)

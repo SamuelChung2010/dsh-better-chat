@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { ChatService } from '../lib/service.js'
 import { authorizeSpeech, pcmToWav, splitSpeechText, synthesizeSpeech, TTS_CHUNK_CHARS } from '../lib/tts.js'
 
-function contextWith({ authorization, chatKey } = {}) {
+function contextWith({ authorization, chatKey, accountHeaders } = {}) {
   const values = { DEEPSEEK_CHAT_API_KEY: chatKey }
   return {
     get(name) {
@@ -17,6 +17,18 @@ function contextWith({ authorization, chatKey } = {}) {
           async resolve(ref) {
             const value = values[ref]
             return value ? { value } : undefined
+          },
+        }
+      }
+      if (name === 'deepseekAccount') {
+        return {
+          async resolveRequestCredential() {
+            if (accountHeaders === undefined) return undefined
+            return {
+              headers: accountHeaders,
+              revoked: new AbortController().signal,
+              reject: async () => {},
+            }
           },
         }
       }
@@ -83,17 +95,75 @@ test('authorizes through ctx.deepseekAuth', async () => {
   const authorization = {
     kind: 'api-key',
     endpoint: 'https://api.deepseek.com/v1/tools/tts',
-    headers: { authorization: 'Bearer sk' },
+    headers: { authorization: 'Bearer sk', 'x-client-platform': 'desktop' },
   }
   const auth = await authorizeSpeech(contextWith({ authorization }))
   assert.equal(auth.url, 'https://api.deepseek.com/v1/tools/tts')
-  assert.deepEqual(auth.headers, { authorization: 'Bearer sk' })
+  assert.deepEqual(auth.headers, { authorization: 'Bearer sk', 'x-client-platform': 'desktop' })
 })
 
 test('falls back to the Chat key when no auth service is mounted', async () => {
   const auth = await authorizeSpeech(contextWith({ chatKey: 'sk-chat' }))
   assert.equal(auth.url, 'https://api.deepseek.com/v1/tools/tts')
   assert.deepEqual(auth.headers, { authorization: 'Bearer sk-chat' })
+})
+
+test('TTS uses Host-built account request headers verbatim when no key or auth service exists', async () => {
+  const headers = {
+    'x-dsh-auth-token': 'account-token',
+    'x-client-identity': 'desktop',
+    'x-client-version': '0.4.0-rc.1',
+  }
+  const ctx = contextWith({ accountHeaders: headers, authorization: undefined })
+  const auth = await authorizeSpeech(ctx)
+  assert.equal(auth.source, 'account')
+  assert.equal(auth.url, 'https://api.deepseek.com/v1/tools/tts')
+  assert.deepEqual(auth.headers, headers)
+
+  const calls = []
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init })
+    return new Response(Buffer.from([1, 2]), { status: 200, headers: { 'content-type': 'audio/pcm' } })
+  }
+  await synthesizeSpeech({ ctx, text: '你好。', fetchImpl })
+  assert.equal(calls.length, 1)
+  assert.deepEqual(
+    { ...calls[0].init.headers },
+    { ...headers, 'content-type': 'application/json' },
+  )
+})
+
+test('TTS keeps every Host header and reports a rejected account credential', async () => {
+  let rejected = 0
+  const authorization = {
+    kind: 'account',
+    endpoint: 'https://api.deepseek.com/v1/tools/tts',
+    headers: {
+      'x-dsh-auth-token': 'account-token',
+      'x-client-identity': 'desktop',
+    },
+    revoked: new AbortController().signal,
+    reject: async () => { rejected += 1 },
+  }
+  let captured
+  const fetchImpl = async (url, init) => {
+    captured = { url, init }
+    return new Response(JSON.stringify({ error: { message: 'expired' } }), {
+      status: 401,
+      headers: { 'content-type': 'application/json' },
+    })
+  }
+  await assert.rejects(
+    synthesizeSpeech({
+      ctx: contextWith({ authorization }),
+      text: '你好。',
+      fetchImpl,
+    }),
+    error => error.code === 'TTS_AUTH_REQUIRED' && error.status === 401,
+  )
+  assert.equal(captured.init.headers['x-dsh-auth-token'], 'account-token')
+  assert.equal(captured.init.headers['x-client-identity'], 'desktop')
+  assert.equal(rejected, 1)
 })
 
 test('rejects an empty reply before contacting the service', async () => {

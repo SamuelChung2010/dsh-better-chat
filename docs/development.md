@@ -59,10 +59,10 @@ node tools/check-memory-client.js  # 跨平台记忆导出提示词与本地解�
 | `tests/store.test.js` | v1→v2 迁移与备份、文件夹/置顶/归档、搜索、分支与版本切换、导入会话的记忆分析标记 |
 | `tests/protocol.test.js` | 上下文构造与续写前缀 |
 | `tests/conversation.test.js` | Host 路由、send/edit/regenerate/continue 端到端、导入会话继续聊天 |
-| `tests/workspace.test.js` | 项目文件夹创建、工作区注册与交接 |
+| `tests/workspace.test.js` | 项目文件夹创建、工作区注册与交接；DSH 0.4 环境主目录解析、0.3 `workspace.path` 回退、缺失环境与单条异常容错 |
 | `tests/import.test.js` | 导出预览、导入、去重、重启持久化、取消、损坏会话隔离、路径穿越与解压上限 |
 | `tests/import-convert.test.js` | 片段映射、分支选择、来源字段、存储合并与请求构造 |
-| `tests/model-config.test.js` / `tests/service-stream.test.js` / `tests/api.test.js` / `tests/profile.test.js` / `tests/host-entry.test.js` | 模型、流式、API、账号显示名与 Host 入口 |
+| `tests/model-config.test.js` / `tests/service-stream.test.js` / `tests/api.test.js` / `tests/auth-compat.test.js` / `tests/profile.test.js` / `tests/host-entry.test.js` | 模型、流式、API、三种鉴权模式与凭据优先级、纯账号状态、TTS 请求头、账号显示名与 Host 入口 |
 | `tests/memory-*.test.js` | 记忆持久化、检索/预算、提取门控、概述并发、Ask or Update、导入提取、跨平台解析 |
 | `tests/knowledge*.test.js` | 知识库持久化与会话隔离、只读/路径穿越/链接逃逸、PDF/DOCX/PPTX 文本与页码、检索提示块、空结果与端到端路由 |
 | `tests/client-store.test.js` | selector 缓存、store 去重、监听器、浅比较、IME 与发送键 |

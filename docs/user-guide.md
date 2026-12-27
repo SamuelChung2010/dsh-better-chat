@@ -212,9 +212,9 @@ Chat 模式不会把 API Key 写进代码或配置文件，按顺序自动选择
 
 1. Chat 设置中保存的 API Key（保存在 DSH 凭证库，键名 `DEEPSEEK_CHAT_API_KEY`）
 2. DSH 凭证库 / 环境变量中的 `DEEPSEEK_API_KEY`
-3. DSH 已登录的 DeepSeek 账号令牌（`ctx.deepseekAccount`，走 `x-dsh-auth-token`）
+3. 已登录的 DeepSeek 账号（由 DSH Host 授权并提供当次请求凭据）
 
-也可以在 Chat 设置中强制选择 **DSH 账号** 或 **API Key**。API Key 只在 Host 进程内使用，不会发送到浏览器。详见 [配置说明](configuration.md#认证)。
+也可以在 Chat 设置中强制选择 **DSH 账号** 或 **API Key**。API Key 与账号凭据都只在 Host 进程内使用，不会发送到浏览器。详见 [配置说明](configuration.md#认证)。
 
 ## 主题、语言与快捷键
 

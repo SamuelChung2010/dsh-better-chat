@@ -19,7 +19,7 @@ async function withTemp(run) {
   }
 }
 
-function fakeAgent({ events, onCreate, onPrompt, withRegistry = true }) {
+function fakeAgent({ events, onCreate, onPrompt, withRegistry = true, workspaceShape = 'environment-0.4' }) {
   const calls = { created: 0, prompted: 0, cancelled: 0 }
   let createdWorkspace = null
   const controller = {
@@ -55,8 +55,17 @@ function fakeAgent({ events, onCreate, onPrompt, withRegistry = true }) {
   const registry = {
     async create(workspacePath, title) {
       createdWorkspace = { path: workspacePath, title }
-      return { id: 'ws-1', path: workspacePath, title }
+      if (workspaceShape === 'legacy') return { id: 'ws-1', path: workspacePath, title }
+      return { id: 'ws-1', title, defaultEnvironmentId: 'env-1' }
     },
+  }
+  if (workspaceShape !== 'legacy') {
+    registry.environments = {
+      mainDirectory() {
+        if (workspaceShape === 'broken-environment') throw new Error('environment missing')
+        return createdWorkspace?.path ?? ''
+      },
+    }
   }
   const ctx = {
     get(name) {
@@ -240,6 +249,32 @@ test('without a workspace registry the Session still uses the shared root', asyn
     assert.equal(workspace(), null)
   })
 })
+
+for (const [label, workspaceShape] of [
+  ['DSH 0.3 legacy workspace.path', 'legacy'],
+  ['an unreadable environment', 'broken-environment'],
+]) {
+  test(`Documents workspace falls back to the shared root with ${label}`, async () => {
+    await withTemp(async (base) => {
+      let created = null
+      const { ctx } = fakeAgent({
+        events: [event('turn/end', { turn: 1, reason: { kind: 'completed' } })],
+        workspaceShape,
+        onCreate: (request) => { created = request },
+      })
+      const service = new ArtifactService({ ctx, logger: { warn() {} }, baseDir: base, timeoutMs: 10_000 })
+      const result = await service.run({
+        conversationId: `conversation-${workspaceShape}`,
+        text: '生成文档',
+        signal: new AbortController().signal,
+      })
+      assert.equal(result.status, 'done')
+      assert.equal(created.workspaceId, 'ws-1')
+      assert.equal(created.cwd, undefined)
+      assert.equal(service.sessionRoot(), documentsRoot(base))
+    })
+  })
+}
 
 test('a supplementary requirement steers the running session', async () => {
   await withTemp(async (base) => {

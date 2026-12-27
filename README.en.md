@@ -12,7 +12,7 @@
 
 ![DSH Better Chat interface demo](https://raw.githubusercontent.com/SamuelChung2010/dsh-better-chat/main/assets/dsh-better-chat-readme.gif)
 
-**v1.3.0**  Up to three chats can generate replies at once, even while you work in Agent. [See changes](CHANGELOG.md)
+**v1.3.1**  Adds DSH 0.4.0-rc.1 workspace and account-authentication compatibility while keeping background generation. [See changes](CHANGELOG.md)
 
 ## Quick start
 
@@ -103,9 +103,9 @@ On a blank page, the shared `Chat | Agent` switch appears at the top. Chat needs
 
 1. API key saved in Chat settings (`DEEPSEEK_CHAT_API_KEY`)
 2. `DEEPSEEK_API_KEY` from the DSH credential store or environment
-3. The signed-in DeepSeek account token
+3. The signed-in DeepSeek account (credentials are released by the DSH Host)
 
-API keys stay in the DSH Host process and are never sent to the browser. Enter sends, Shift + Enter inserts a newline, and the send key can be changed to Ctrl + Enter. Enter during an IME composition commits the candidate; it does not send. For voice input, see the [configuration guide](docs/configuration.md#认证).
+API keys and account credentials stay in the DSH Host process and are never sent to the browser. Enter sends, Shift + Enter inserts a newline, and the send key can be changed to Ctrl + Enter. Enter during an IME composition commits the candidate; it does not send. For voice input, see the [configuration guide](docs/configuration.md#认证).
 
 See the [user guide](docs/user-guide.md) for everyday workflows and [configuration](docs/configuration.md) for authentication and options. The detailed guides are currently written in Chinese.
 
@@ -114,7 +114,7 @@ See the [user guide](docs/user-guide.md) for everyday workflows and [configurati
 - Chat history, long-term memory, import staging, and imported images stay under `$DSH_HOME/deepseek-chat/`. Knowledge base configuration lives in `knowledge.json` in the same directory; the folders themselves stay where they are. Import ZIPs are never uploaded. Chat, web search, file parsing, and memory extraction call the DeepSeek API on demand and may incur usage costs.
 - Knowledge base search and text extraction run locally. Only the matching excerpts are added to the current request as context, and each answer lists the files that were actually used.
 - Voice input sends the current recording to the DeepSeek ASR endpoint when using an API key, or hands it off to the official DSH voice-input service when using that fallback. Audio is processed in browser memory only; it is not written to disk or saved in chat history.
-- DSH Better Chat is an independent plugin verified on DSH `0.3.0-rc.1`. The Windows and macOS desktop interfaces were checked on real devices. The Web UI has undergone limited performance testing. Full Web compatibility still needs verification.
+- DSH Better Chat is an independent plugin. Its workspace and account-authentication interfaces were checked against DSH `0.4.0-rc.1`, and it remains compatible with DSH `>=0.3.0-rc.1`. Windows and macOS desktop interfaces were checked on real devices in earlier releases. The Web UI has undergone limited performance testing. Full Web compatibility still needs verification.
 - Math support is a chat-focused LaTeX subset. Mermaid covers flowcharts, sequence diagrams, pie charts, and basic class diagrams; unsupported syntax falls back to source instead of failing.
 - Switch chats, start a new chat or return to Agent while replies run. Up to three conversations generate at once. Stop an individual reply from the sidebar before editing that conversation. `deepseek-v4-pro` does not support image understanding.
 - Voice input is non-streaming, up to 120 seconds / 8 MiB. Available microphones depend on which input devices the operating system exposes.

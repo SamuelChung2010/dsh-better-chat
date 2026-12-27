@@ -2,6 +2,16 @@
 
 DSH Better Chat 的版本变更记录。每个版本都对应一个 GitHub Release，安装包、校验和与验证记录见链接。
 
+## v1.3.1 — 2026-12-27
+
+[GitHub Release](https://github.com/SamuelChung2010/dsh-better-chat/releases/tag/v1.3.1)
+
+适配 DSH 0.4.0-rc.1，修复工作区目录迁移与纯账号登录问题。
+
+- **工作区兼容**：统一通过 `workspaceRegistry.environments.mainDirectory(defaultEnvironmentId)` 解析工作区主目录，保留旧版 Host 的 `workspace.path` 回退。工作区列表按单条容错，环境缺失或查询异常不会清空整个列表；新建、重复注册检测和 Documents 共享工作区同步适配。兼容 DSH 0.3。
+- **账号鉴权**：账号是否可用优先按 `deepseekAuth.candidates()` 中账号候选的 `configured()` 判断，聊天和朗读继续优先使用 `deepseekAuth.authorize()`。需要直接取得账号请求凭据时使用 `resolveRequestCredential(url)` 并原样发送 Host 返回的请求头，不再调用 `resolveToken()` 或自行拼接账号鉴权头。纯账号登录且没有 API Key 时，可以正常发送消息、显示登录状态和获取用户称呼；HTTP 401 拒绝与登出撤销会通知 Host。
+- **兼容范围**：继续支持 DSH `>=0.3.0-rc.1`，暂不设置上限；压缩配置、Agent Preset 与数据格式不变，无需迁移。
+
 ## v1.3.0 — 后台生成与跨会话并行
 
 回复生成时，可以切换会话、新建对话或回到 Agent。返回 Chat 后即可查看最新进度，后台完成的回答会自动保存。
